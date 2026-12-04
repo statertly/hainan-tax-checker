@@ -75,6 +75,19 @@
           <!-- 仅在存在告警/跳过提示时显示 -->
           <div class="scope-banner" id="scopeBanner"></div>
 
+          <!-- 识别主体汇总条（仅存在 tax_subjects 时显示，仅陈述识别数量与披露 15% 数量） -->
+          <div class="subject-summary-bar" id="subjectSummaryBar" style="display:none;">
+            <span class="subject-summary-text" id="subjectSummaryText"></span>
+            <button type="button" class="btn-xs" id="btnShowAllSubjects" style="display:none;" onclick="toggleAllSubjectsPanel()"></button>
+          </div>
+          <div class="all-subjects-panel" id="allSubjectsPanel" style="display:none;">
+            <div class="all-subjects-head">
+              <span id="allSubjectsTitle">全部识别纳税主体</span>
+              <button type="button" class="btn-xs" onclick="toggleAllSubjectsPanel(false)">✕ 收起</button>
+            </div>
+            <div class="all-subjects-list" id="allSubjectsList"></div>
+          </div>
+
           <!-- 单行精简结论条（不抢首屏空间，点击可展开右侧完整结论与证据面板） -->
           <div class="compact-verdict-bar" id="compactVerdictBar">
             <div class="compact-verdict-left">
@@ -472,6 +485,8 @@
     let supplementCache = {};
     let supplementSeq = 0;
     let chatSessions = {};
+    let allSubjectsExpanded = false;
+    const PROB_TOOLTIP = "按材料完整度与已排除情形估算，非统计概率";
 
     function chatSessionKey() {
       return `${curRunId || activeRunId || "preset"}:${curCase || "_"}`;
@@ -622,13 +637,14 @@
       box.innerHTML = items.map((it, idx) => {
         const pagesTxt = it.pages ? ` · ${it.pages} 页` : "";
         const stCls = it.badgeClass || "badge-pending";
+        const badgeHtml = it.status ? `<span class="badge ${escHtml(stCls)}" style="margin-left:0;">${escHtml(it.status)}</span>` : "";
         const rmBtn = `<button class="btn-rm" title="移除此文件" onclick="removeStaged(${idx})">×</button>`;
         return `
           <div class="upload-file-row">
             <span class="upload-file-name" title="${escHtml(it.name)}">📄 ${escHtml(it.name)}</span>
             <span class="upload-file-meta">
               <span>${fmtSize(it.size)}${pagesTxt}</span>
-              <span class="badge ${escHtml(stCls)}" style="margin-left:0;">${escHtml(it.status || "已就绪")}</span>
+              ${badgeHtml}
               ${rmBtn}
             </span>
           </div>
@@ -707,6 +723,7 @@
       supplementCache = {};
       supplementSeq += 1;
       chatSessions = {};
+      allSubjectsExpanded = false;
       clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
@@ -752,8 +769,9 @@
             return;
           }
           activeUploadId = res.upload_id;
-          uploadedFiles = (res.files || []).map(f => ({
+          uploadedFiles = (res.files || []).map((f, idx) => ({
             ...f,
+            doc_id: (activeUploadId && (f.n || idx + 1)) ? `up-${activeUploadId}-${f.n || (idx + 1)}` : (f.doc_id || ""),
             status: "已上传",
             badgeClass: "badge-pending"
           }));
@@ -905,6 +923,101 @@
       return { text: STATUS_CN[v] || v, cls: `badge-${v}` };
     }
 
+    function getSubjectsForCase(c) {
+      if (!c) return [];
+      const list = (Array.isArray(c.tax_subjects) && c.tax_subjects.length)
+        ? c.tax_subjects
+        : ((c.annual && Array.isArray(c.annual.tax_subjects) && c.annual.tax_subjects.length) ? c.annual.tax_subjects : []);
+      return list;
+    }
+
+    function toggleAllSubjectsPanel(force) {
+      allSubjectsExpanded = typeof force === "boolean" ? force : !allSubjectsExpanded;
+      const c = curCase ? resultsById[curCase] : null;
+      renderSubjectSummary(c);
+    }
+
+    function renderSubjectSummary(c) {
+      const bar = document.getElementById("subjectSummaryBar");
+      const txt = document.getElementById("subjectSummaryText");
+      const btn = document.getElementById("btnShowAllSubjects");
+      const panel = document.getElementById("allSubjectsPanel");
+      const listEl = document.getElementById("allSubjectsList");
+      const titleEl = document.getElementById("allSubjectsTitle");
+      if (!bar || !txt || !btn || !panel || !listEl) return;
+
+      const subjects = getSubjectsForCase(c);
+      if (!subjects.length) {
+        bar.style.display = "none";
+        panel.style.display = "none";
+        listEl.innerHTML = "";
+        return;
+      }
+      const dedupByKey = (arr) => {
+        const seen = new Set();
+        const out = [];
+        for (const s of arr) {
+          if (!s) continue;
+          const k = `${String(s.name || "").replace(/\s+/g, "")}|${s.rate ?? ""}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          out.push(s);
+        }
+        return out;
+      };
+      const uniqAll = dedupByKey(subjects);
+      const uniqHn = uniqAll.filter(s => s.is_hainan);
+      if (!uniqHn.length) {
+        bar.style.display = "none";
+        panel.style.display = "none";
+        listEl.innerHTML = "";
+        return;
+      }
+      const total = uniqHn.length;
+      const rate15 = uniqHn.filter(s => Number(s.rate) === 15).length;
+      txt.textContent = `识别 ${total} 家海南主体 / ${rate15} 家披露 15%`;
+      bar.style.display = "flex";
+
+      const allTotal = uniqAll.length;
+      if (allTotal > 6) {
+        btn.style.display = "inline-flex";
+        btn.textContent = allSubjectsExpanded ? `收起全部 ${allTotal} 家主体 ▴` : `查看全部 ${allTotal} 家主体 ▸`;
+      } else {
+        btn.style.display = "none";
+        allSubjectsExpanded = false;
+      }
+
+      if (allSubjectsExpanded && allTotal > 6) {
+        if (titleEl) titleEl.textContent = `全部 ${allTotal} 家识别主体（左侧仅展示前 6 张主体卡，导出含全量）`;
+        const fallbackDocId = resolveDocIdForCase(c);
+        listEl.innerHTML = uniqAll.map((s, idx) => {
+          const name = (s && s.name) || `主体 ${idx + 1}`;
+          const rateTxt = (s && s.rate != null) ? `披露 ${s.rate}%` : "税率未提取";
+          const hainanTag = (s && s.is_hainan) ? " · 名称含海南" : "";
+          const docId = (s && s.doc_id) || fallbackDocId;
+          const page = (s && s.page) || 1;
+          const refObj = docId ? { doc_id: docId, page, bbox: (s && s.bbox) || [0, 0, 1, 1], space: "pdf_pt" } : null;
+          const detail = `${name} · ${rateTxt}`;
+          const refHtml = refObj
+            ? `<span class="tag-src" data-refs="${escHtml(JSON.stringify([refObj]))}" data-detail="${escHtml(detail)}" onclick="handleRefEl(this)">P.${page} 溯源</span>`
+            : `<span class="tag-src-none">无坐标</span>`;
+          return `
+            <div class="subject-chip-row">
+              <span class="subject-chip-name">${idx + 1}. ${escHtml(name)}</span>
+              <span class="subject-chip-meta">
+                <span>${escHtml(rateTxt + hainanTag)}</span>
+                ${refHtml}
+              </span>
+            </div>
+          `;
+        }).join("");
+        panel.style.display = "block";
+      } else {
+        panel.style.display = "none";
+        listEl.innerHTML = "";
+      }
+    }
+
     function renderCompanyMatrix() {
       const box = document.getElementById("companyMatrix");
       if (!box) return;
@@ -912,7 +1025,7 @@
         box.innerHTML = `<div class="side-hint">${inputMode === "upload" ? "当前上传批次暂无有效企业（已阻止回退至预设样例）。" : "等待运行…"}</div>`;
         return;
       }
-      box.innerHTML = activeIds.map(id => {
+      const cardsHtml = activeIds.map(id => {
         const c = resultsById[id];
         if (!c) return "";
         const bi = cardBadgeInfo(c);
@@ -930,12 +1043,20 @@
               <span class="badge ${escHtml(bi.cls)}">${escHtml(bi.text)}</span>
             </div>
             <div class="company-card-sub">
-              <span>${escHtml(probTxt)}</span>
+              <span class="prob-hover" title="${PROB_TOOLTIP}">${escHtml(probTxt)}</span>
               <span>${escHtml(docTxt)}</span>
             </div>
           </div>
         `;
       }).join("");
+      const curObj = curCase ? resultsById[curCase] : null;
+      const curSubjects = getSubjectsForCase(curObj);
+      const curUniqKeys = new Set(curSubjects.map(s => `${String((s && s.name) || "").replace(/\s+/g, "")}|${s ? (s.rate ?? "") : ""}`));
+      const hasHnSubj = curSubjects.some(s => s && s.is_hainan);
+      const moreHtml = (hasHnSubj && curUniqKeys.size > 6)
+        ? `<div class="company-more-bar"><button type="button" class="btn-xs" style="width:100%;" onclick="toggleAllSubjectsPanel(true)">查看全部 ${curUniqKeys.size} 家主体 ▸</button></div>`
+        : "";
+      box.innerHTML = cardsHtml + moreHtml;
     }
 
     function openChecksSection(mode) {
@@ -963,6 +1084,7 @@
     function renderCase() {
       const c = curCase ? resultsById[curCase] : null;
       renderCompanyMatrix();
+      renderSubjectSummary(c);
       renderDownloads();
 
       const kpi1Card = document.getElementById("kpiCard1");
@@ -1024,16 +1146,20 @@
       const keyChecks = checks.filter(x => x.status === "pass" || x.status === "fail" || x.status === "reported");
       const issueChecks = checks.filter(x => x.status === "fail" || x.status === "missing" || x.status === "pending");
 
+      const { isReport, isProspectus, ann, rtype } = reportMeta(c);
+      const isSubjCard = Boolean(
+        ann.tax_subject || c.tax_subject || ann.group_total_note
+        || (c.document_id && c.company_id && String(c.document_id) !== String(c.company_id))
+      );
       const headEl = document.getElementById("mainHeading");
       headEl.textContent = `${c.company_id || curCase} · ${c.name}`;
       headEl.title = c.name;
       const pillEl = document.getElementById("filePill");
       pillEl.textContent = inputMode === "upload"
-        ? `📎 上传文件 · ${c.name}`
+        ? (isSubjCard && c.parent_name ? `📎 上传文件 · ${c.parent_name} · 主体卡` : `📎 上传文件 · ${c.name}`)
         : `📎 预设样例 · ${curCase}-${c.name}.pdf`;
       pillEl.title = c.name;
 
-      const { isReport, isProspectus, ann, rtype } = reportMeta(c);
       const yrLabel = isReport ? `${ann.report_year ? ann.report_year + " " : ""}${rtype}` : "";
       document.getElementById("verdictCardTitle").textContent = isReport ? `政策结论（${yrLabel}）` : "政策结论";
 
@@ -1050,7 +1176,7 @@
       const vCountEl = document.getElementById("vCount");
       if (c.decision_label) {
         const confTag = c.decision_confidence ? ` <small class="conf-tag">证据强度 ${escHtml(c.decision_confidence)}</small>` : "";
-        const probTag = (c.probability !== undefined && c.probability !== null) ? ` <small class="conf-tag">可享受可能性 ${escHtml(String(c.probability))}%</small>` : "";
+        const probTag = (c.probability !== undefined && c.probability !== null) ? ` <small class="conf-tag" title="${PROB_TOOLTIP}">可享受可能性 ${escHtml(String(c.probability))}%</small>` : "";
         vCountEl.innerHTML = escHtml(c.decision_label) + confTag + probTag;
       } else {
         vCountEl.textContent = c.verdict_label || "待运行";
@@ -1065,7 +1191,7 @@
       if (cvLbl) {
         const lbl = c.decision_label || c.verdict_label || "待运行";
         const pct = (c.probability !== undefined && c.probability !== null) ? ` · 可享受可能性 ${c.probability}%` : "";
-        cvLbl.textContent = `${lbl}${pct}`;
+        cvLbl.innerHTML = escHtml(lbl) + (pct ? `<span class="prob-hover" title="${PROB_TOOLTIP}">${escHtml(pct)}</span>` : "");
       }
       const cvSub = document.getElementById("compactVerdictReason");
       if (cvSub) cvSub.textContent = c.decision_reason || "";
@@ -1122,7 +1248,9 @@
         if (taxCardEl) { taxCardEl.classList.remove("is-clickable"); taxCardEl.onclick = null; }
         if (kpi1Card) { kpi1Card.classList.remove("is-clickable"); kpi1Card.onclick = null; }
         const rateHead = ann.report_year ? `${ann.report_year} ${rtype}披露税率` : `${rtype}披露税率`;
-        const rateVal = ann.disclosed_rate ? `本期母公司披露 ${ann.disclosed_rate}%` : "未披露母公司税率";
+        const rateVal = ann.disclosed_rate
+          ? (isSubjCard ? `本期主体披露 ${ann.disclosed_rate}%` : `本期母公司披露 ${ann.disclosed_rate}%`)
+          : (isSubjCard ? "未披露主体税率" : "未披露母公司税率");
         const rateRefs = (rateCheck && rateCheck.evidence_refs) || [];
         const rateBtn = rateRefs.length
           ? `<span class="tag-src" data-refs="${escHtml(JSON.stringify(rateRefs))}" data-detail="${escHtml((rateCheck && rateCheck.detail) || rateVal)}" onclick="handleRefEl(this)">P.${rateRefs[0].page} 税率原文</span>`
@@ -1130,18 +1258,28 @@
         document.getElementById("kpi1Title").textContent = rateHead;
         document.getElementById("kpi1Action").innerHTML = rateBtn;
         document.getElementById("kpi1Value").textContent = rateVal;
-        document.getElementById("kpi1Sub").textContent = (rateCheck && rateCheck.detail) || `报告期母公司${rtype}披露税率`;
+        document.getElementById("kpi1Sub").textContent = (rateCheck && rateCheck.detail)
+          || (isSubjCard ? `税项附注披露主体税率（仅作披露事实）` : `报告期母公司${rtype}披露税率`);
 
         const revVal = ann.consolidated_revenue != null ? ann.consolidated_revenue : ann.total_revenue;
-        const revTxt = revVal != null ? fmtMoney(revVal) : "未提取";
-        const empTxt = ann.employees_total != null ? `${Number(ann.employees_total).toLocaleString("zh-CN")} 人` : "未提取";
-        const taxExpTxt = ann.tax_expense != null ? ` · 所得税 ${fmtMoney(ann.tax_expense)}` : "";
-        document.getElementById("taxCardTitle").textContent = `${ann.report_year ? ann.report_year + " " : ""}${rtype}营收与利润`;
-        document.getElementById("vTax").textContent =
-          (ann.pretax_profit !== undefined && ann.pretax_profit !== null)
-            ? `利润 ${fmtMoney(ann.pretax_profit)}`
-            : `${rtype}未提取到利润总额`;
-        document.getElementById("vTaxSub").textContent = `合并营收 ${revTxt} · 员工 ${empTxt}${taxExpTxt}`;
+        const hasAnyFin = (ann.pretax_profit != null) || (revVal != null) || (ann.employees_total != null) || (ann.tax_expense != null);
+        if (isSubjCard && !hasAnyFin && ann.group_total_note) {
+          document.getElementById("taxCardTitle").textContent = `${ann.report_year ? ann.report_year + " " : ""}${rtype}财务归属说明`;
+          document.getElementById("vTax").textContent = ann.group_total_note;
+          document.getElementById("vTaxSub").textContent = c.parent_name
+            ? `所属报告：${c.parent_name}（合并财务不归属单个主体）`
+            : "合并报表未按单个子公司拆出营收、利润与员工";
+        } else {
+          const revTxt = revVal != null ? fmtMoney(revVal) : "未提取";
+          const empTxt = ann.employees_total != null ? `${Number(ann.employees_total).toLocaleString("zh-CN")} 人` : "未提取";
+          const taxExpTxt = ann.tax_expense != null ? ` · 所得税 ${fmtMoney(ann.tax_expense)}` : "";
+          document.getElementById("taxCardTitle").textContent = `${ann.report_year ? ann.report_year + " " : ""}${rtype}营收与利润`;
+          document.getElementById("vTax").textContent =
+            (ann.pretax_profit !== undefined && ann.pretax_profit !== null)
+              ? `利润 ${fmtMoney(ann.pretax_profit)}`
+              : `${rtype}未提取到利润总额`;
+          document.getElementById("vTaxSub").textContent = `合并营收 ${revTxt} · 员工 ${empTxt}${taxExpTxt}`;
+        }
         document.getElementById("taxInputLabel").textContent = "试算应纳税所得额(元·手工)：";
       } else {
         if (taxCardEl) { taxCardEl.classList.remove("is-clickable"); taxCardEl.onclick = null; }
@@ -1628,17 +1766,16 @@
 
     function resolveDocIdForCase(c) {
       if (!c) return "";
+      if (c.document_id) return String(c.document_id);
       for (const ch of (c.checks || [])) {
         const refs = ch.evidence_refs || [];
         if (refs.length && refs[0].doc_id) return String(refs[0].doc_id);
       }
-      const cid = String(c.company_id || curCase || "");
-      if (cid.startsWith("up-")) return cid;
-      if (inputMode === "upload" && activeUploadId) {
-        const idx = activeIds.indexOf(curCase);
-        return `up-${activeUploadId}-${(idx >= 0 ? idx : 0) + 1}`;
+      if (inputMode === "preset") {
+        const cid = String(c.company_id || curCase || "");
+        if (/^[A-C]$/.test(cid)) return cid;
       }
-      return cid;
+      return "";
     }
 
     function missingAiFieldsForCase(c) {
@@ -2122,6 +2259,7 @@
       supplementCache = {};
       supplementSeq += 1;
       chatSessions = {};
+      allSubjectsExpanded = false;
       clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
@@ -2268,17 +2406,41 @@
         }).length;
 
         uploadedFiles = uploadedFiles.map((f, idx) => {
-          const cid = String.fromCharCode(65 + idx);
-          const matched = resultsById[cid];
-          if (matched) {
-            const bi = cardBadgeInfo(matched);
+          const fDocId = f.doc_id || (activeUploadId ? `up-${activeUploadId}-${f.n || (idx + 1)}` : "");
+          const matches = fDocId
+            ? activeIds.map(id => resultsById[id]).filter(r => {
+                if (!r) return false;
+                if (r.document_id) return String(r.document_id) === fDocId;
+                if (String(r.company_id || "") === fDocId) return true;
+                for (const ch of (r.checks || [])) {
+                  const refs = ch.evidence_refs || [];
+                  if (refs.length && String(refs[0].doc_id || "") === fDocId) return true;
+                }
+                return false;
+              })
+            : [];
+          if (matches.length === 1) {
+            const bi = cardBadgeInfo(matches[0]);
             return {
               ...f,
+              doc_id: fDocId,
               status: bi.text || "已解析",
               badgeClass: bi.cls || "badge-pending"
             };
           }
-          return { ...f, status: "解析失败/跳过", badgeClass: "badge-fail" };
+          if (matches.length > 1) {
+            return {
+              ...f,
+              doc_id: fDocId,
+              status: `识别 ${matches.length} 主体`,
+              badgeClass: "badge-reported"
+            };
+          }
+          const explicitErr = noticeList.some(n => n && n.level === "error" && n.message && f.name && String(n.message).includes(String(f.name)));
+          if (explicitErr) {
+            return { ...f, doc_id: fDocId, status: "解析失败", badgeClass: "badge-fail" };
+          }
+          return { ...f, doc_id: fDocId, status: "", badgeClass: "" };
         });
         renderUploadList();
 
