@@ -86,6 +86,7 @@ TOOLS = [
             "properties": {
                 "run_ref": {"type": "string"},
                 "question": {"type": "string"},
+                "company_id": {"type": "string", "description": "可选：多主体结果中指定 company_id 提问"},
             },
             "required": ["run_ref", "question"],
         },
@@ -183,11 +184,18 @@ def tool_ask(args: dict) -> dict:
     rec = _get_run(run_id)
     if not question:
         raise ValueError("question 不能为空")
+    resources = rec["resources"]
+    company_id = str(args.get("company_id") or "").strip()
+    if company_id:
+        company = sup_mod.pick_company(resources, company_id)
+        resources = [company] if company else []
+        if not resources:
+            raise ValueError(f"unknown company_id: {company_id}")
     if OFFLINE:  # 只走模板，不调 LLM
-        out = ask_mod._template(rec["resources"], ask_mod.build_evidence(
-            rec["resources"], ask_mod.PageCache(_resolve)), question)
+        out = ask_mod._template(resources, ask_mod.build_evidence(
+            resources, ask_mod.PageCache(_resolve)), question)
     else:
-        out = ask_mod.answer(question, rec["resources"], _resolve)
+        out = ask_mod.answer(question, resources, _resolve)
     return {"answer": out.get("answer"), "mode": "offline" if OFFLINE else out.get("mode"),
             "citations": [c for c in out.get("citations") or []]}
 
