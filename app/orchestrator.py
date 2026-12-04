@@ -47,7 +47,7 @@ def _pipeline(paths: list[str], run_id: str) -> dict:
     for name, data in iter_run(paths, options, run_id):
         if name in ("resource", "result") and (data.get("id") or data.get("title")):
             for i, old in enumerate(resources):
-                if old.get("id") == data.get("id"):
+                if (old.get("document_id"), old.get("id")) == (data.get("document_id"), data.get("id")):
                     resources[i] = data
                     break
             else:

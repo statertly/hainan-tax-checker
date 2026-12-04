@@ -81,7 +81,9 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                 doc_id = f"up-{upload_id}-{idx + 1}"
             else:
                 cid = display.split("-")[0].strip().upper()
-                doc_id = _doc_id(cid)
+                if any(str(x.get("id") or "").split("-")[0] == cid for x in parsed):
+                    cid = f"{cid}-{idx + 1}"
+                doc_id = f"file-{idx + 1}"
             doc_type = classify_document(path)
             if doc_type == "annual_report":
                 report = parse_annual_report(path, doc_id)
@@ -124,6 +126,9 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                 })
                 continue
             if upload_id and not any(value is not None for value in p["fields"].values()):
+                errors.append({"name": display, "error": "未识别到可用的自查字段"})
+                continue
+            if not upload_id and not any(value is not None for value in p["fields"].values()):
                 errors.append({"name": display, "error": "未识别到可用的自查字段"})
                 continue
             p["name"] = display.split("-", 1)[1] if (not upload_id and "-" in display) else display
