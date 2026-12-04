@@ -381,6 +381,13 @@ button.btn-full { width: 100%; justify-content: center; }
   flex-shrink: 0;
 }
 .tag-src:hover { background: #DBEAFE; }
+.src-group {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
 .tag-src-none {
   font-size: 11px;
   color: var(--fg-subtle);

@@ -357,9 +357,11 @@
         document.getElementById("mainRows").innerHTML = shownChecks.map(ch => {
           const refs = ch.evidence_refs || [];
           const st = ch.status || "missing";
-          const btn = refs.length
-            ? `<span class="tag-src" data-refs="${escHtml(JSON.stringify(refs))}" data-detail="${escHtml(ch.detail || "")}" onclick="handleRefEl(this)">${refs.map(x => "P." + x.page).join("+")} 溯源</span>`
-            : `<span class="tag-src-none">${st === "missing" ? "待补证据" : "综合项"}</span>`;
+          const btn = refs.length === 1
+            ? `<span class="tag-src" data-refs="${escHtml(JSON.stringify(refs))}" data-detail="${escHtml(ch.detail || "")}" onclick="handleRefEl(this)">P.${refs[0].page} 溯源</span>`
+            : (refs.length > 1
+              ? `<span class="src-group">${refs.map((x, i) => `<span class="tag-src" data-refs="${escHtml(JSON.stringify([x]))}" data-detail="${escHtml(ch.detail || "")}" onclick="handleRefEl(this)">P.${x.page} #${i + 1}</span>`).join("")}</span>`
+              : `<span class="tag-src-none">${st === "missing" ? "待补证据" : "综合项"}</span>`);
           return `
             <div class="item-line">
               <div>
