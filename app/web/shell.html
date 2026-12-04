@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>003 · Staged Card-First — 三阶递进路演工作台</title>
+  <style>
+    :root {
+      --bg: #F7F8FA;
+      --surface: #FFFFFF;
+      --border: #E5E7EB;
+      --border-strong: #CBD5E1;
+      --fg: #111827;
+      --fg-muted: #4B5563;
+      --fg-subtle: #6B7280;
+      --accent: #2563EB;
+      --accent-soft: #EFF6FF;
+      --warn: #D97706;
+      --warn-soft: #FFFBEB;
+      --ok: #059669;
+      --ok-soft: #ECFDF5;
+      --font: "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+      padding: 18px 24px 32px;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+
+    button {
+      font-family: inherit; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); color: var(--fg); border-radius: 8px; padding: 6px 12px; font-size: 13px;
+    }
+    button:hover { background: #F3F4F6; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    button.primary:hover { background: #1D4ED8; }
+
+    /* Hero Launcher */
+    .launcher {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 18px; margin-bottom: 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .launcher-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 340px; }
+    .drop-pill {
+      border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent);
+      padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap;
+    }
+    .launcher input {
+      flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px;
+      font-size: 13px; font-family: inherit; background: var(--bg); outline: none;
+    }
+    .preset-pills { display: flex; gap: 6px; align-items: center; }
+    .p-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; }
+    .p-pill.active { background: #111827; color: #fff; border-color: #111827; }
+
+    /* Compact Progress Ribbon */
+    .ribbon {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px; padding: 8px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 12px;
+    }
+    .steps-inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .st-tag { padding: 2px 9px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); border: 1px solid #A7F3D0; font-weight: 600; }
+
+    /* 3-Stage Visual Progression */
+    .stages {
+      display: grid;
+      grid-template-columns: 300px 1fr 330px;
+      gap: 16px;
+      align-items: stretch;
+    }
+    .stage-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .stage-card.main-focus { border-color: #BFDBFE; box-shadow: 0 4px 16px rgba(37,99,235,0.06); }
+    .sc-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border); background: #FAFAFB;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sc-num {
+      font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .sc-body { padding: 14px 16px; flex: 1; }
+    .sc-foot { padding: 10px 16px; border-top: 1px solid var(--border); background: #FAFAFB; display: flex; justify-content: space-between; align-items: center; }
+
+    /* Stage 01: Assets */
+    .stat-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .stat-box b { font-size: 18px; display: block; }
+    .stat-box span { font-size: 11px; color: var(--fg-subtle); }
+    .chk-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
+      display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 12.5px;
+    }
+    .chk-item:hover { border-color: var(--accent); }
+    .chk-item input { margin-top: 3px; accent-color: var(--accent); }
+
+    /* Stage 02: Mainline Value & Result */
+    .value-banner {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
+    }
+    .vb { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .vb span { font-size: 11.5px; color: var(--fg-subtle); display: block; }
+    .vb strong { font-size: 17px; }
+    .vb.warn { background: var(--warn-soft); border-color: #FDE68A; }
+    .vb.warn strong { color: var(--warn); }
+
+    .result-block {
+      border: 1px solid var(--border); border-radius: 9px; padding: 14px; margin-bottom: 12px;
+    }
+    .result-block h3 { font-size: 15px; margin-bottom: 8px; }
+    .item-line {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .item-line:last-child { border-bottom: none; }
+    .tag-warn { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid #FDE68A; font-weight: 600; }
+    .tag-src { font-size: 11px; padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); border: 1px solid #BFDBFE; cursor: pointer; font-weight: 600; }
+
+    /* Source Proof Drawer */
+    .proof-box {
+      border: 1px solid #FDE68A; background: #FFFDF5; border-radius: 8px; padding: 10px 12px; font-size: 12px;
+    }
+    .proof-box code { font-family: var(--mono); font-size: 11px; color: var(--fg-subtle); display: block; margin-bottom: 4px; }
+
+    /* Stage 03: Secondary Preview + DLC */
+    .preview-frame {
+      aspect-ratio: 16 / 9; border: 1px solid var(--border-strong); border-radius: 8px;
+      background: linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%);
+      padding: 14px; display: flex; flex-direction: column; justify-content: space-between; margin-bottom: 10px;
+    }
+    .preview-frame .tag { font-size: 10px; font-weight: 700; color: var(--accent); }
+    .preview-frame h4 { font-size: 14px; line-height: 1.35; }
+    .html-card-mini {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg); margin-top: 12px; font-size: 12.5px;
+    }
+
+    .dl-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="launcher">
+      <div class="launcher-left">
+        <span class="drop-pill" id="filePill">📎 mixed_report.pdf (6页 · 图表链接)</span>
+        <input id="noteInput" type="text" value="什么都不写也能跑；或填一句：这是工作计划，开会要用" />
+        <button class="primary" onclick="runStage()">一键开始</button>
+      </div>
+      <div class="preset-pills">
+        <button class="p-pill active" onclick="pickCase('mixed', this)">混合文档</button>
+        <button class="p-pill" onclick="pickCase('paper', this)">论文答辩</button>
+        <button class="p-pill" onclick="pickCase('warn', this)">16页跨页表</button>
+      </div>
+    </header>
+
+    <div class="ribbon">
+      <div class="steps-inline">
+        <span class="st-tag">1. 文件拆解完成</span>
+        <span>→</span>
+        <span class="st-tag">2. 主线完整成品已交</span>
+        <span>→</span>
+        <span class="st-tag" style="background:var(--accent-soft);color:var(--accent);border-color:#BFDBFE;">3. 次线待点播 DLC</span>
+        <span style="color:var(--fg-subtle);" id="sseInfo">SSE: done · 4.1s</span>
+      </div>
+      <button style="padding:3px 9px;font-size:12px;" onclick="toggleTraceModal()">查看底层 step 日志</button>
+    </div>
+
+    <div id="traceStrip" style="display:none;margin-bottom:12px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-family:var(--mono);font-size:12px;"></div>
+
+    <section class="stages">
+      <!-- Stage 01 -->
+      <div class="stage-card">
+        <div class="sc-head">
+          <strong style="font-size:14px;">拆解资产（可回溯）</strong>
+          <span class="sc-num">STAGE 01</span>
+        </div>
+        <div class="sc-body">
+          <div class="stat-2x2" id="statGrid"></div>
+          <div id="assetCheckList"></div>
+        </div>
+        <div class="sc-foot">
+          <span style="font-size:12px;color:var(--fg-subtle);">结果不对？勾选重跑</span>
+          <button class="primary" style="padding:5px 11px;font-size:12px;" onclick="rerunStage('asset_subset')">基于选中重跑</button>
+        </div>
+      </div>
+
+      <!-- Stage 02 (Main Focus) -->
+      <div class="stage-card main-focus">
+        <div class="sc-head">
+          <strong style="font-size:14px;" id="mainHeading">主线全量成品 · 会议一页简报</strong>
+          <span class="sc-num">STAGE 02 · 主交付</span>
+        </div>
+        <div class="sc-body">
+          <div class="value-banner">
+            <div class="vb"><span>提取数据 / 条目</span><strong id="vCount">11 项</strong></div>
+            <div class="vb"><span>人工整理耗时对比（示例占位）</span><strong>40m → 4.1s</strong></div>
+            <div class="vb warn"><span>待人工核对项</span><strong id="vWarn">2 项标黄</strong></div>
+          </div>
+
+          <div class="result-block">
+            <h3 id="blockTitle">核心结论与可核对明细</h3>
+            <div id="mainRows"></div>
+          </div>
+
+          <div class="proof-box" id="proofBox">
+            <code id="proofApi">GET /api/source?doc_id=mixed&amp;page=3&amp;bbox=68,240,510,360</code>
+            <div id="proofText">点击上方任意「P.N 溯源」即可在此处高亮核对原 PDF 切片（无需跳出页面）。</div>
+          </div>
+        </div>
+        <div class="sc-foot">
+          <span style="font-size:12px;color:var(--fg-subtle);">0 追问直接下载：</span>
+          <div class="dl-bar" id="mainDownloads"></div>
+        </div>
+      </div>
+
+      <!-- Stage 03 -->
+      <div class="stage-card">
+        <div class="sc-head">
+          <strong style="font-size:14px;">次线样板 &amp; 按需 DLC</strong>
+          <span class="sc-num">STAGE 03 · 选配</span>
+        </div>
+        <div class="sc-body">
+          <p style="font-size:12px;color:var(--fg-muted);margin-bottom:10px;">
+            用<strong>看得见的第 1 页样板</strong>代替文字追问：需要才点下方扩展，不需要即结束。
+          </p>
+          <div class="preview-frame">
+            <div>
+              <div class="tag">PPTX 首页样板 (L0 预览)</div>
+              <h4 id="pptTitle">2026Q4 混合业务汇报演示文稿</h4>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--fg-muted);">
+              <span>预计共 7 页</span><span>Noto Sans SC 排版校验</span>
+            </div>
+          </div>
+          <button class="primary" style="width:100%;" id="btnDlcPpt" onclick="runDlc()">打 DLC：补全生成 7 页完整 PPT</button>
+
+          <div class="html-card-mini">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <strong>一句话重排结果页</strong>
+              <span style="font-size:11px;color:var(--fg-subtle);">不重拆文件</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <button style="padding:3px 8px;font-size:11.5px;" onclick="rerunStage('by_dept')">按部门分组</button>
+              <button style="padding:3px 8px;font-size:11.5px;" onclick="rerunStage('drop_amount')">去掉金额列</button>
+              <button style="padding:3px 8px;font-size:11.5px;" onclick="rerunStage('html_brief')">导出单页 HTML</button>
+            </div>
+          </div>
+        </div>
+        <div class="sc-foot">
+          <span style="font-size:12px;color:var(--fg-subtle);" id="dlcStateText">状态：仅首屏预览</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const CASES = {
+      mixed: {
+        file: "📎 mixed_report.pdf (6页 · 图表链接)",
+        mainHeading: "主线全量成品 · 会议工作汇报简报",
+        pptTitle: "Q4 混合项目汇报演示文稿",
+        stats: [["2", "数据表"], ["1", "原图"], ["2", "外链"], ["6", "正文段"]],
+        assets: [
+          { id: "a1", label: "经费明细表 (P.3)", page: 3, bbox: [68, 240, 510, 360], text: "硬件采购 ¥12.4 万，云算力预算待定（标黄）。" },
+          { id: "a2", label: "系统流程图 (P.4)", page: 4, bbox: [90, 120, 480, 380], text: "拆解 → 对齐 → 导出三段式结构原图。" },
+          { id: "a3", label: "附件外链 2 条 (P.5)", page: 5, bbox: [80, 500, 450, 550], text: "外部接口文档链接（按需再抓）。" }
+        ],
+        rows: [
+          { title: "硬件采购预算 ¥12.4 万", warn: false, excerpt: "第三页表格第 2 行：硬件与外设采购合计 ¥12.4 万。", source_refs: [{ doc_id: "mixed", page: 3, bbox: [68, 240, 510, 360], space: "pdf_pt" }] },
+          { title: "云算力弹性预算（待确认）", warn: true, excerpt: "原文标明“视调用量待定”，需人工确认上限。", source_refs: [{ doc_id: "mixed", page: 3, bbox: [68, 360, 510, 410], space: "pdf_pt" }] },
+          { title: "项目验收时间节点：12/06", warn: false, excerpt: "第二页正文：12 月 6 日 12:00 前提交交付。", source_refs: [{ doc_id: "mixed", page: 2, bbox: [70, 180, 490, 230], space: "pdf_pt" }] }
+        ],
+        downloads: ["Word 纪要 (.docx)", "明细台账 (.xlsx)"],
+        steps: [
+          { step: 1, tool: "pymupdf.fingerprint", args: { pages: 6 }, result: "text_layer=6", status: "ok", latency: 120 },
+          { step: 2, tool: "pdfplumber.tables", args: { pages: [3] }, result: "tables=2", status: "ok", latency: 940 },
+          { step: 3, tool: "llm.align_json", args: { schema: "mixed" }, result: "pending=2", status: "ok", latency: 2150 },
+          { step: 4, tool: "render.docx_xlsx_thumb", args: { preview: 1 }, result: "ok", status: "ok", latency: 890 }
+        ]
+      },
+      paper: {
+        file: "📎 PLOS_ONE_e0184682.pdf (论文 + 视频链)",
+        mainHeading: "主线全量成品 · 结课答辩讲稿与指标表",
+        pptTitle: "e0184682 论文结课答辩 PPT",
+        stats: [["1", "Table 1"], ["4", "实验图"], ["2", "视频/代码链"], ["6", "论文章节"]],
+        assets: [
+          { id: "p1", label: "Table 1 实验结果表 (P.13)", page: 13, bbox: [60, 150, 530, 420], text: "原文实证主表（未做外部参考文献二次核验）。" },
+          { id: "p2", label: "补充视频 Video S1 (P.16)", page: 16, bbox: [70, 600, 480, 630], text: "Demo 视频链接，建议嵌入答辩第 5 页。" }
+        ],
+        rows: [
+          { title: "Table 1 核心指标对照（P.13）", warn: false, excerpt: "来源：输入 PDF 原文 P.13（未外部复核引文）。", source_refs: [{ doc_id: "paper", page: 13, bbox: [60, 150, 530, 420], space: "pdf_pt" }] },
+          { title: "附带视频链接（按需提取字幕 DLC）", warn: true, excerpt: "默认未下载大视频，建议点播字幕注入讲稿。", source_refs: [{ doc_id: "paper", page: 16, bbox: [70, 600, 480, 630], space: "pdf_pt" }] }
+        ],
+        downloads: ["答辩讲稿 (.docx)", "指标表 (.xlsx)"],
+        steps: [
+          { step: 1, tool: "pymupdf.triage", args: { pages: 18 }, result: "text_layer=18", status: "ok", latency: 180 },
+          { step: 2, tool: "pdfplumber.table1", args: { page: 13 }, result: "rows=12", status: "ok", latency: 860 },
+          { step: 3, tool: "llm.defense_outline", args: { verify_refs: false }, result: "sections=5", status: "ok", latency: 2050 },
+          { step: 4, tool: "render.docx_thumb", args: { preview: 1 }, result: "ok", status: "ok", latency: 680 }
+        ]
+      },
+      warn: {
+        file: "📎 ca-warn-report.pdf (16页跨页表)",
+        mainHeading: "主线全量成品 · 跨页清洗汇总台账",
+        pptTitle: "CA WARN 跨页数据分析汇报",
+        stats: [["16", "跨页续表"], ["0", "图片"], ["0", "链接"], ["2", "规则日志"]],
+        assets: [
+          { id: "w1", label: "P.1 主表头与前 14 行", page: 1, bbox: [45, 110, 550, 700], text: "Maxim Integrated Product | 150 | 日期空格已清洗" },
+          { id: "w2", label: "P.2–16 rects 续表聚类", page: 2, bbox: [45, 95, 550, 690], text: "无闭合外框页使用 rects 垂直对齐合表" }
+        ],
+        rows: [
+          { title: "16 页连续 7 列表格自动合并", warn: false, excerpt: "规则清洗 '0 3 / 2 5 / 2 0 16' → '03/25/2016'。", source_refs: [{ doc_id: "warn", page: 1, bbox: [45, 110, 550, 700], space: "pdf_pt" }] },
+          { title: "第 1–2 页跨页边界合并行", warn: true, excerpt: "跨 P.1 末行与 P.2 首行 rects 聚类合表。", source_refs: [{ doc_id: "warn", page: 1, bbox: [45, 700, 550, 745], space: "pdf_pt" }, { doc_id: "warn", page: 2, bbox: [45, 95, 550, 140], space: "pdf_pt" }] }
+        ],
+        downloads: ["清洗汇总 (.xlsx)", "异常摘要 (.docx)"],
+        steps: [
+          { step: 1, tool: "pymupdf.triage", args: { pages: 16 }, result: "text_layer=16", status: "ok", latency: 140 },
+          { step: 2, tool: "pdfplumber.cluster_rects", args: { pages: "1-16" }, result: "rows=224", status: "ok", latency: 1650 },
+          { step: 3, tool: "script.clean_dates", args: { fixed: 224 }, result: "merged=1", status: "ok", latency: 310 },
+          { step: 4, tool: "openpyxl.formulas", args: { sheets: 2 }, result: "ok", status: "ok", latency: 490 }
+        ]
+      }
+    };
+
+    let curCase = "mixed";
+    let curRunId = "run_s01";
+    let snapshotVersion = "snap_v1";
+
+    function renderCase() {
+      const c = CASES[curCase];
+      document.getElementById("filePill").textContent = c.file;
+      document.getElementById("mainHeading").textContent = c.mainHeading;
+      document.getElementById("pptTitle").textContent = c.pptTitle;
+      document.getElementById("statGrid").innerHTML = c.stats.map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
+      document.getElementById("assetCheckList").innerHTML = c.assets.map(a => {
+        const refs = [{ doc_id: curCase, page: a.page, bbox: a.bbox, space: "pdf_pt" }];
+        return `
+        <div class="chk-item" data-refs='${JSON.stringify(refs)}' onclick="showProofRefs(JSON.parse(this.dataset.refs), '${a.text}')">
+          <input type="checkbox" checked data-rid="${a.id}" onclick="event.stopPropagation()" />
+          <div><strong>${a.label}</strong><div style="font-size:11.5px;color:var(--fg-subtle);margin-top:2px;">${a.text}</div></div>
+        </div>
+      `;
+      }).join("");
+      document.getElementById("mainRows").innerHTML = c.rows.map(r => `
+        <div class="item-line">
+          <div>
+            <strong>${r.title}</strong>
+            ${r.warn ? '<span class="tag-warn" style="margin-left:6px;">待确认</span>' : ''}
+          </div>
+          <span class="tag-src" data-refs='${JSON.stringify(r.source_refs)}' onclick="showProofRefs(JSON.parse(this.dataset.refs), '${r.excerpt}')">${r.source_refs.map(x => 'P.' + x.page).join('+')} 溯源</span>
+        </div>
+      `).join("");
+      document.getElementById("mainDownloads").innerHTML = c.downloads.map(d => `<button onclick="alert('下载 ${d}')">⬇ ${d}</button>`).join("");
+      document.getElementById("traceStrip").innerHTML = c.steps.map(s => `<span>#${s.step} ${s.tool} (${s.latency}ms, ${s.status}, ${s.result})</span>`).join(" &nbsp;|&nbsp; ");
+      document.getElementById("btnDlcPpt").textContent = "打 DLC：补全生成 7 页完整 PPT";
+      document.getElementById("dlcStateText").textContent = "状态：仅首屏预览";
+    }
+
+    function pickCase(k, btn) {
+      curCase = k;
+      document.querySelectorAll(".p-pill").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderCase();
+    }
+
+    function showProofRefs(source_refs, txt) {
+      document.getElementById("proofApi").textContent = source_refs.map(r => `GET /api/source?doc_id=${r.doc_id}&page=${r.page}&bbox=${r.bbox.join(",")}`).join(" | ");
+      document.getElementById("proofText").textContent = `source_refs (${source_refs.length}段, ${source_refs[0].space})：${txt}`;
+    }
+
+    function toggleTraceModal() {
+      const el = document.getElementById("traceStrip");
+      el.style.display = el.style.display === "none" ? "block" : "none";
+    }
+
+    function runStage() {
+      document.getElementById("sseInfo").textContent = "POST /api/run → SSE running stage/resource/step/artifact/notice/done...";
+      setTimeout(() => {
+        curRunId = "run_" + Math.random().toString(16).slice(2, 7);
+        document.getElementById("sseInfo").textContent = `POST /api/run → GET /api/events/${curRunId} → done · 3.9s`;
+      }, 450);
+    }
+
+    function rerunStage(tpl) {
+      const resource_ids = Array.from(document.querySelectorAll('#assetCheckList input:checked')).map(x => x.dataset.rid);
+      const payload = { run_id: curRunId, recipe: { snapshot_version: snapshotVersion, resource_ids, template: tpl, options: {} } };
+      document.getElementById("sseInfo").textContent = `POST /api/rerun (${payload.recipe.resource_ids.length}项, ${tpl}) → 完成`;
+    }
+
+    function runDlc() {
+      document.getElementById("btnDlcPpt").textContent = "✓ 7 页 .pptx 已补齐（点击下载）";
+      document.getElementById("dlcStateText").textContent = "状态：DLC full 已生成";
+      rerunStage("pptx_full_dlc");
+    }
+
+    renderCase();
+  </script>
+</body>
+</html>
