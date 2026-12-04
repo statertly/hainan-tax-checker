@@ -112,6 +112,16 @@
             <div class="sup-links" id="supplementLinks"></div>
           </section>
 
+          <!-- fact_v1 企业多源事实与历史冲突对照卡（仅在合并核验结果存在多源 facts 或冲突时自动展示） -->
+          <section class="facts-box" id="factsBox" aria-label="多源事实与时效核对">
+            <div class="facts-head">
+              <div class="facts-entity" id="factsEntityBar"></div>
+              <button type="button" class="btn-xs" id="btnCloseFacts" onclick="closeFactsBox()">✕ 收起</button>
+            </div>
+            <div class="conflict-box" id="factsConflicts" style="display:none;"></div>
+            <div class="facts-grid" id="factsRows"></div>
+          </section>
+
           <!-- 3 项关键事实摘要（单行去重，无冗余） -->
           <div class="kpi-grid" id="annualStrip">
             <div class="kpi-card" id="kpiCard1">
@@ -273,6 +283,39 @@
                   <summary>查看补证检索 Prompt 与公开来源手册</summary>
                   <pre class="prompt-pre" id="supplementPromptPre">展开加载中…</pre>
                 </details>
+              </div>
+            </details>
+
+            <details class="detail-section" id="detailsMcp">
+              <summary>
+                <span>Agent / MCP 协议接入（5 工具 · stdio / HTTP）</span>
+                <span class="summary-meta">
+                  <span id="mcpStatusMeta">POST /mcp + stdio 就绪</span>
+                  <span class="summary-chevron">▾</span>
+                </span>
+              </summary>
+              <div class="detail-body">
+                <div class="mcp-tools-list">
+                  <div class="mcp-tool-card"><code>check_file(paths, year?)</code><div class="mcp-tool-desc">实体锚定后并行执行多源事实、PDF 与 AI 抽取并汇合规则裁决</div></div>
+                  <div class="mcp-tool-card"><code>verify_company(name, year?)</code><div class="mcp-tool-desc">仅由 Agent / MCP 调用：读取企业多源事实层（fact_v1）</div></div>
+                  <div class="mcp-tool-card"><code>ask(run_ref, question)</code><div class="mcp-tool-desc">基于核验证据回答问题并附带可定位引用</div></div>
+                  <div class="mcp-tool-card"><code>supplement(run_ref, company_id?)</code><div class="mcp-tool-desc">对待确认项查公开渠道，不下结论</div></div>
+                  <div class="mcp-tool-card"><code>export(run_ref, kind)</code><div class="mcp-tool-desc">导出 XLSX / DOCX 台账路径</div></div>
+                </div>
+                <div class="llm-actions" style="margin-bottom:8px;">
+                  <button type="button" class="btn-compact" id="btnTestMcp" onclick="testMcpTools()">测试 MCP 握手 (tools/list)</button>
+                  <button type="button" class="btn-compact" id="btnCopyMcpJson" onclick="copyMcpJson()">复制 mcp.json</button>
+                  <span class="llm-msg" id="mcpTestMsg">只做协议握手与工具清单校验，不消耗积分。</span>
+                </div>
+                <pre class="prompt-pre" id="mcpJsonPre">{
+  "mcpServers": {
+    "t003-verifier": {
+      "command": "python",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "C:/Users/state/Desktop/work/codeland-20261204/entry"
+    }
+  }
+}</pre>
               </div>
             </details>
           </div>
@@ -1059,7 +1102,197 @@
       if (policyRefs.length) {
         document.getElementById("policyList").innerHTML = policyRefs.map(p => `<li>${escHtml(p)}</li>`).join("");
       }
+      renderFactsBox();
       renderSupplementBox();
+    }
+
+    const SOURCE_META = {
+      qcc: { text: "当前工商登记", cls: "badge-src-qcc" },
+      qcc_annual: { text: "企业年报事实", cls: "badge-src-qcc_annual" },
+      qcc_tax: { text: "开户行与税务事实", cls: "badge-src-qcc_tax" },
+      pdf: { text: "PDF 档案", cls: "badge-src-pdf" },
+      prospectus: { text: "发行材料", cls: "badge-src-pdf" },
+      annual_report: { text: "上市公司年报", cls: "badge-src-pdf" },
+      audit_report: { text: "审计报告", cls: "badge-src-pdf" },
+      catalog: { text: "鼓励目录", cls: "badge-src-catalog" },
+      policy: { text: "政策原文", cls: "badge-src-policy" },
+      ai_fallback: { text: "AI 抽取", cls: "badge-ai" }
+    };
+
+    const FACT_KEY_LABELS = {
+      registration_status: "登记状态",
+      registered_address: "注册地址",
+      registered_capital: "注册资本",
+      paid_in_capital: "实缴资本",
+      established_at: "成立日期",
+      employees_total: "从业人数",
+      insured_employees: "社保参保人数",
+      annual_main_business: "年报主营业务",
+      bank_name: "开户行",
+      tax_address: "纳税地址",
+      branch_status: "分支机构",
+    };
+
+    function closeFactsBox() {
+      const box = document.getElementById("factsBox");
+      if (box) box.classList.remove("open");
+    }
+
+    function normalizeFactsList(rawFacts) {
+      if (Array.isArray(rawFacts)) return rawFacts;
+      if (!rawFacts || typeof rawFacts !== "object") return [];
+      const out = [];
+      for (const [k, items] of Object.entries(rawFacts)) {
+        const list = Array.isArray(items) ? items : [items];
+        for (const it of list) {
+          if (!it || typeof it !== "object") continue;
+          out.push({
+            key: it.key || k,
+            label: it.label || FACT_KEY_LABELS[k] || k,
+            value: it.value,
+            source: it.source,
+            period: it.period || "",
+            as_of: it.as_of || "",
+            url: it.url || "",
+            page: it.page,
+            bbox: it.bbox,
+            doc_id: it.doc_id
+          });
+        }
+      }
+      return out;
+    }
+
+    function renderFactsBox() {
+      const box = document.getElementById("factsBox");
+      if (!box) return;
+      const c = curCase ? resultsById[curCase] : null;
+      const payload = c && (c.facts || (Array.isArray(c.conflicts) && c.conflicts.length) || c.entity) ? c : null;
+      if (!payload) {
+        box.classList.remove("open");
+        return;
+      }
+      const facts = normalizeFactsList(payload.facts);
+      const conflicts = Array.isArray(payload.conflicts) ? payload.conflicts : [];
+      const entity = payload.entity || null;
+      if (!facts.length && !conflicts.length && !entity) {
+        box.classList.remove("open");
+        return;
+      }
+      box.classList.add("open");
+      const rv = payload.review && typeof payload.review === "object" ? payload.review : null;
+      const reviewBadgeHtml = rv && rv.status
+        ? `<span class="badge ${rv.status === "pass" || rv.status === "ok" ? "badge-pass" : "badge-pending"}" style="margin-left:0;">交叉复核：${escHtml(rv.summary || rv.status)}</span>`
+        : "";
+      const entBar = document.getElementById("factsEntityBar");
+      if (entBar) {
+        if (entity) {
+          const srcMeta = SOURCE_META[entity.source] || { text: "当前核验事实", cls: "badge-src-qcc" };
+          entBar.innerHTML = `
+            <strong>${escHtml(entity.name || "企业多源事实层")}</strong>
+            ${entity.credit_code ? `<span class="time-pill">${escHtml(entity.credit_code)}</span>` : ""}
+            <span class="badge ${escHtml(srcMeta.cls)}" style="margin-left:0;">${escHtml(srcMeta.text)}</span>
+            ${entity.as_of ? `<span class="time-pill">截至 ${escHtml(entity.as_of)}</span>` : ""}
+            ${reviewBadgeHtml}
+          `;
+        } else {
+          entBar.innerHTML = `<strong>企业多源事实层 (fact_v1)</strong>${reviewBadgeHtml}`;
+        }
+      }
+
+      const confEl = document.getElementById("factsConflicts");
+      if (confEl) {
+        if (conflicts.length) {
+          confEl.style.display = "block";
+          confEl.innerHTML = `<strong>⚠ 时效差异（不隐藏，按最新年度重算）：</strong>` + conflicts.map(cf => {
+            const pdfTxt = cf.pdf ? `${cf.pdf.period || "历史"} PDF：${cf.pdf.value || ""}` : "";
+            const qccTxt = cf.qcc ? `${cf.qcc.as_of || cf.qcc.period || "最新"} 最新事实：${cf.qcc.value || ""}` : "";
+            return `<div class="conflict-row"><strong>${escHtml(cf.label || cf.key || "")}</strong> · ${escHtml(pdfTxt)} <span class="time-pill">vs</span> ${escHtml(qccTxt)}</div>`;
+          }).join("");
+        } else {
+          confEl.style.display = "none";
+          confEl.innerHTML = "";
+        }
+      }
+
+      const rowsEl = document.getElementById("factsRows");
+      if (rowsEl) {
+        if (!facts.length) {
+          rowsEl.innerHTML = `<div class="side-hint">暂无已核验事实条目。</div>`;
+          return;
+        }
+        rowsEl.innerHTML = facts.map(f => {
+          const sm = SOURCE_META[f.source] || { text: "已核验事实", cls: "badge-src-pdf" };
+          const hasVal = f.value !== null && f.value !== undefined && String(f.value).trim() !== "";
+          const valTxt = hasVal ? String(f.value) : "未公示 / 未提取";
+          const timeParts = [];
+          if (f.period) timeParts.push(`${f.period}期`);
+          if (f.as_of) timeParts.push(`截至 ${f.as_of}`);
+          const timeHtml = timeParts.length ? `<span class="time-pill">${escHtml(timeParts.join(" · "))}</span>` : "";
+          let traceHtml = "";
+          if (f.page && Array.isArray(f.bbox) && f.bbox.length === 4) {
+            const docId = f.doc_id || resolveDocIdForCase(c);
+            const ref = [{ doc_id: docId, page: f.page, bbox: f.bbox, space: "pdf_pt" }];
+            traceHtml = `<span class="tag-src" data-refs="${escHtml(JSON.stringify(ref))}" data-detail="${escHtml(`${f.label || f.key}：${valTxt}`)}" onclick="handleRefEl(this)">P.${f.page} 溯源</span>`;
+          }
+          return `
+            <div class="fact-row">
+              <div class="fact-main">
+                <div class="fact-label">${escHtml(f.label || f.key)}</div>
+                <div class="fact-val ${hasVal ? "" : "is-empty"}">${escHtml(valTxt)}</div>
+              </div>
+              <div class="fact-meta">
+                <span class="badge ${escHtml(sm.cls)}" style="margin-left:0;">${escHtml(sm.text)}</span>
+                ${timeHtml}
+                ${traceHtml}
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    async function testMcpTools() {
+      const msgEl = document.getElementById("mcpTestMsg");
+      const metaEl = document.getElementById("mcpStatusMeta");
+      if (msgEl) { msgEl.textContent = "正在向 POST /mcp 发送 tools/list…"; msgEl.className = "llm-msg"; }
+      try {
+        const resp = await fetch("/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })
+        });
+        const rpc = await resp.json().catch(() => ({}));
+        if (!resp.ok || rpc.error) throw new Error((rpc.error && rpc.error.message) || `HTTP ${resp.status}`);
+        const tools = (rpc.result && rpc.result.tools) || [];
+        const names = tools.map(t => t.name).join(" / ");
+        if (metaEl) metaEl.textContent = `已连接 · ${tools.length} 个工具`;
+        if (msgEl) {
+          msgEl.textContent = `握手正常（${tools.length} 个工具）：${names}`;
+          msgEl.className = "llm-msg is-ok";
+        }
+      } catch (e) {
+        if (msgEl) {
+          msgEl.textContent = `连接失败：${e.message || e}`;
+          msgEl.className = "llm-msg is-error";
+        }
+      }
+    }
+
+    function copyMcpJson() {
+      const pre = document.getElementById("mcpJsonPre");
+      const msgEl = document.getElementById("mcpTestMsg");
+      const text = pre ? pre.textContent : "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          if (msgEl) { msgEl.textContent = "已复制 mcp.json 配置片段"; msgEl.className = "llm-msg is-ok"; }
+        }).catch(() => {
+          if (msgEl) { msgEl.textContent = "请手动全选上方配置复制"; msgEl.className = "llm-msg"; }
+        });
+      } else if (msgEl) {
+        msgEl.textContent = "请手动全选上方配置复制";
+        msgEl.className = "llm-msg";
+      }
     }
 
     function safeHttpUrl(u) {
@@ -1105,7 +1338,10 @@
         stEl.className = "sup-status";
         metaEl.textContent = "仅排查待确认项，不改动已有结论";
       } else if (state.status === "done") {
-        if (srcCount > 0) {
+        if (state.skipped === "offline") {
+          stEl.textContent = "离线开发模式（已跳过外部检索，零积分消耗）";
+          stEl.className = "sup-status is-empty";
+        } else if (srcCount > 0) {
           stEl.textContent = `已找到 ${srcCount} 条补充材料`;
           stEl.className = "sup-status is-done";
         } else {
@@ -1213,6 +1449,7 @@
               if (Array.isArray(d.items) && d.items.length) entry.items = d.items;
               if (Array.isArray(d.links)) entry.links = d.links;
               entry.elapsed_ms = d.elapsed_ms || 0;
+              entry.skipped = d.skipped || "";
               entry.note = d.note || "";
               entry.status = d.error ? "error" : "done";
             }

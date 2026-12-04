@@ -29,6 +29,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import ask as ask_mod
 from app import llm
+from app import mcp_server
 from app import prompts
 from app import supplement as supplement_mod
 from app.t003 import ai_extract
@@ -72,6 +73,7 @@ app = FastAPI(title="CodeLand T003")
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 RUNS: dict[str, dict[str, Any]] = {}
+mcp_server.set_run_lookup(lambda rid: RUNS.get(rid))
 _MODELS_CACHE: dict[str, Any] = {}
 UPLOADS: dict[str, dict[str, Any]] = {}
 UPLOADS_INDEX = UPLOADS_DIR / "index.json"
@@ -535,6 +537,19 @@ async def api_supplement_post(req: Request) -> StreamingResponse:
         raise HTTPException(status_code=400, detail="body must be a JSON object")
     return _supplement_response(str(body.get("run_id") or "").strip(),
                                 str(body.get("company_id") or "").strip())
+
+
+@app.post("/mcp")
+async def api_mcp(req: Request):
+    """MCP JSON-RPC（HTTP 传输），与 stdio 共用 dispatch。"""
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be JSON-RPC")
+    msg = body[0] if isinstance(body, list) and body else body
+    if not isinstance(msg, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON-RPC object")
+    return await run_in_threadpool(mcp_server.dispatch, msg) or {}
 
 
 @app.post("/api/rerun")
