@@ -207,8 +207,12 @@ def _evaluate_document(item: dict) -> list[dict]:
         # 没有海南主体就别用非海南税表替换母公司卡（海航这类集团报表税表很杂）
         if not hn:
             if item.get("kind") == "audit_report":
-                return [evaluate_audit(item)]
-            return [evaluate_annual(item)]
+                r = evaluate_audit(item)
+            else:
+                r = evaluate_annual(item)
+            r["document_id"] = item.get("document_id") or item.get("id")
+            r["tax_subjects"] = item.get("tax_subjects") or []
+            return [r]
         chosen = hn
         # 同名同税率去重，优先前面的页（通常是税率表）
         seen, uniq = set(), []
