@@ -10,16 +10,30 @@
   <div class="container">
     <header class="launcher">
       <div class="launcher-left">
-        <span class="drop-pill" id="filePill">📎 T003 企业档案 PDF (3家：A/B/C)</span>
-        <input id="noteInput" type="text" placeholder="可选备注（如：核验 2026 年度自查申报条件）" value="核验三家企业海南 15% 企业所得税适用性与 15%/25% 税额差异" />
-        <button class="primary" onclick="runStage()">一键开始</button>
+        <span class="drop-pill" id="filePill">📎 预设样例：T003 三家档案 (A/B/C)</span>
+        <input id="noteInput" type="text" placeholder="可选备注（如：核验 2026 年度自查申报条件）" value="核验企业海南 15% 企业所得税适用性与 15%/25% 税额差异" />
+        <button class="primary" id="btnRunPreset" onclick="runPreset()">一键开始（预设样例）</button>
       </div>
-      <div class="preset-pills" id="presetPills">
-        <button class="p-pill active" data-cid="A" onclick="pickCase('A', this)">A · 海风热带（通过）</button>
-        <button class="p-pill" data-cid="B" onclick="pickCase('B', this)">B · 琼北商贸（不通过）</button>
-        <button class="p-pill" data-cid="C" onclick="pickCase('C', this)">C · 椰云数据（待补证）</button>
-      </div>
+      <div class="preset-pills" id="presetPills"></div>
     </header>
+
+    <section class="upload-dock" aria-label="PDF 拖拽上传分析">
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button" onclick="document.getElementById('fileInput').click()">
+        <strong>📤 拖拽 1–3 个 PDF 到此，或点击选择文件</strong>
+        <span>仅限 .pdf，单文件 ≤ 20 MiB；不执行上传内容，不走合成样例</span>
+        <input id="fileInput" type="file" accept=".pdf,application/pdf" multiple style="display:none" />
+      </div>
+      <div class="upload-mid">
+        <div id="uploadFileList" class="upload-file-list">
+          <div class="chk-sub">尚未选择上传文件；当前可点击右上「一键开始（预设样例）」运行三家预设档案，或拖入真实 PDF 独立分析。</div>
+        </div>
+        <div id="uploadStats" class="upload-stats"></div>
+      </div>
+      <div class="upload-actions">
+        <button class="primary btn-compact" id="btnRunUpload" onclick="runUpload()">用这些文件分析</button>
+        <button class="btn-compact" id="btnUsePreset" onclick="switchToPreset()">切回预设样例 (A/B/C)</button>
+      </div>
+    </section>
 
     <div class="ribbon">
       <div class="steps-inline">
@@ -29,7 +43,7 @@
         <span class="st-tag st-accent" id="stageTag2">2. 三态规则与税额复算</span>
         <span>→</span>
         <span class="st-tag st-accent" id="stageTag3">3. XLSX/DOCX 导出</span>
-        <span class="sse-info" id="sseInfo">等待点击「一键开始」触发真实 SSE</span>
+        <span class="sse-info" id="sseInfo">等待触发实时 SSE</span>
       </div>
       <button class="btn-xs" onclick="toggleTraceModal()">查看底层 step 日志</button>
     </div>
@@ -48,7 +62,7 @@
           <div id="assetCheckList"></div>
         </div>
         <div class="sc-foot">
-          <span class="foot-hint">当前范围：三家企业整批</span>
+          <span class="foot-hint" id="batchScopeHint">当前范围：预设三家整批</span>
           <button class="primary btn-compact" onclick="rerunStage('batch')">整批重跑</button>
         </div>
       </div>
@@ -87,7 +101,7 @@
 
           <div class="proof-box" id="proofBox">
             <code id="proofApi">GET /api/source?doc_id=A&amp;page=1&amp;bbox=...</code>
-            <div id="proofText">点击上方任意「P.N 溯源」或左侧档案字段，即可在此处真实裁取对应企业 PDF 原文切片。</div>
+            <div id="proofText">点击上方任意「P.N 溯源」或左侧档案字段，即可在此处真实裁取对应 PDF 原文切片。</div>
             <div class="source-preview">
               <img id="sourceImg" class="source-img" alt="原文切片" />
               <div id="sourceMeta" class="source-meta"></div>
@@ -97,7 +111,7 @@
         <div class="sc-foot">
           <span class="foot-hint">真实导出下载：</span>
           <div class="dl-bar" id="mainDownloads">
-            <span class="foot-hint">请先点击右上/左上「一键开始」生成 XLSX / DOCX</span>
+            <span class="foot-hint">点击运行后生成可下载 XLSX / DOCX</span>
           </div>
         </div>
       </div>
@@ -105,12 +119,12 @@
       <!-- Stage 03 -->
       <div class="stage-card">
         <div class="sc-head">
-          <strong>三家公司对比 &amp; 政策依据</strong>
+          <strong>企业对比 &amp; 政策依据</strong>
           <span class="sc-num">STAGE 03 · 复核</span>
         </div>
         <div class="sc-body">
-          <p class="stage-desc">
-            三家虚构档案同步完成解析，点击任意公司卡片切换 Stage 02 核验明细与同公司原件裁图。
+          <p class="stage-desc" id="matrixDesc">
+            点击任意企业卡片切换 Stage 02 核验明细与对应原件裁图。
           </p>
           <div id="companyMatrix"></div>
 
@@ -126,7 +140,7 @@
 
           <div class="html-card-mini">
             <div class="card-mini-head">
-              <strong>视图重排 / 口径重跑</strong>
+              <strong>视图筛选 / 整批重跑</strong>
               <span class="card-mini-sub">不改原文件</span>
             </div>
             <div class="card-mini-actions">
@@ -178,17 +192,6 @@
       }
     };
 
-    function escHtml(s) {
-      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-    }
-
-    function handleRefEl(el) {
-      if (!el || !el.dataset.refs) return;
-      try {
-        showProofRefs(JSON.parse(el.dataset.refs), el.dataset.detail || "");
-      } catch (_) {}
-    }
-
     const STATUS_CN = { pass: "通过", fail: "不通过", missing: "待补证", pending: "待补证" };
     const FIELD_HINTS = {
       REG: "工商登记·注册地",
@@ -200,20 +203,50 @@
       NEGATIVE: "负面清单·辅助职能排查",
       ADDRESS: "工商登记·地址一致性"
     };
+    const MAX_FILES = 3;
+    const MAX_BYTES = 20 * 1024 * 1024;
+    const DEFAULT_SCOPE_TEXT = "自查范围：假定为海南注册、无岛外分支的居民企业、实行查账征收；档案未载明企业类型/征收方式，结论仅按已提供材料自查，不构成税务意见。";
+
+    let inputMode = "preset"; // "preset" | "upload"
+    let stagedFiles = [];     // File[]
+    let uploadedFiles = [];   // [{n, name, size, pages, sha256, status}]
+    let activeUploadId = "";
+    let batchSeq = 0;
+    let activeRunId = "";
+    const ignoredRunIds = new Set();
+    let expectedDocPrefix = null; // null=未限制（允许 ?probe=1）, ""=刚清空等待新请求, string=期望 doc_id
 
     let resultsById = JSON.parse(JSON.stringify(DEFAULT_COMPANIES));
+    let activeIds = ["A", "B", "C"];
     let curCase = "A";
     let curRunId = "";
     let snapshotVersion = "snap_v1";
     let rowFilter = "all";
     let liveTrace = [];
     let liveArtifacts = [];
+    let noticeList = [];
     let policyRefs = [];
     let isMockMode = (window.CL && window.CL.MODE === "mock");
+
+    function escHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function handleRefEl(el) {
+      if (!el || !el.dataset.refs) return;
+      try {
+        showProofRefs(JSON.parse(el.dataset.refs), el.dataset.detail || "");
+      } catch (_) {}
+    }
 
     function fmtMoney(v) {
       if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
       return "¥" + Number(v).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    }
+
+    function fmtSize(bytes) {
+      if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      return (bytes / 1024).toFixed(1) + " KB";
     }
 
     function setStageTag(id, text, stateClass) {
@@ -227,33 +260,263 @@
       const el = document.getElementById("modeBadge");
       if (!el) return;
       isMockMode = mode === "mock";
+      const prefix = inputMode === "upload" ? "上传分析" : "预设样例";
       if (mode === "mock") {
         el.textContent = "MOCK · 非真实结果";
         el.className = "mode-badge is-mock";
       } else if (mode === "live" || mode === "pipeline") {
-        el.textContent = "LIVE · T003 规则引擎";
+        el.textContent = `LIVE · ${prefix}`;
         el.className = "mode-badge is-live";
       } else {
-        el.textContent = "READY · 待运行";
+        el.textContent = `READY · ${prefix}`;
         el.className = "mode-badge";
       }
+    }
+
+    function setUploadStats(text, cls) {
+      const el = document.getElementById("uploadStats");
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "upload-stats" + (cls ? " " + cls : "");
+    }
+
+    function clearProofDisplay(hintText) {
+      expectedDocPrefix = "";
+      const img = document.getElementById("sourceImg");
+      const meta = document.getElementById("sourceMeta");
+      const api = document.getElementById("proofApi");
+      const txt = document.getElementById("proofText");
+      if (img) { img.style.display = "none"; img.removeAttribute("src"); }
+      if (meta) { meta.textContent = ""; meta.classList.remove("is-error"); }
+      if (api) api.textContent = inputMode === "upload" ? "GET /api/source?doc_id=up-...&page=1&bbox=..." : `GET /api/source?doc_id=${curCase || "A"}&page=1&bbox=...`;
+      if (txt) txt.textContent = hintText || "点击上方任意「P.N 溯源」或左侧档案字段，即可在此处真实裁取对应 PDF 原文切片。";
+    }
+
+    function renderNotices() {
+      const banner = document.getElementById("scopeBanner");
+      if (!banner) return;
+      if (!noticeList.length) {
+        banner.textContent = DEFAULT_SCOPE_TEXT;
+        banner.className = "scope-banner";
+        return;
+      }
+      const hasErr = noticeList.some(n => n.level === "error" || n.mode === "mock");
+      const hasWarn = noticeList.some(n => n.level === "warn");
+      banner.className = "scope-banner" + (hasErr ? " is-error" : (hasWarn ? " is-warn" : ""));
+      banner.innerHTML = noticeList.map(n => {
+        const cls = n.level === "error" ? "notice-error" : (n.level === "warn" ? "notice-warn" : "notice-info");
+        return `<div class="notice-line ${cls}">${escHtml(n.message)}</div>`;
+      }).join("");
     }
 
     function renderLiveTrace() {
       const el = document.getElementById("traceStrip");
       if (!el) return;
-      el.innerHTML = liveTrace.length ? liveTrace.join(" &nbsp;|&nbsp; ") : "<span>尚无实时事件，点击「一键开始」查看 SSE 日志</span>";
+      el.innerHTML = liveTrace.length ? liveTrace.join(" &nbsp;|&nbsp; ") : "<span>尚无实时事件，点击运行后可查看 SSE 日志</span>";
+    }
+
+    function renderUploadList() {
+      const box = document.getElementById("uploadFileList");
+      if (!box) return;
+      const items = uploadedFiles.length ? uploadedFiles : stagedFiles.map((f, idx) => ({
+        n: idx + 1,
+        name: f.name,
+        size: f.size,
+        pages: null,
+        status: "待上传",
+        badgeClass: "badge-pending"
+      }));
+      if (!items.length) {
+        box.innerHTML = '<div class="chk-sub">尚未选择上传文件；可直接运行「一键开始（预设样例）」，或拖入 1–3 个真实 PDF 独立分析。</div>';
+        return;
+      }
+      box.innerHTML = items.map((it, idx) => {
+        const pagesTxt = it.pages ? ` · ${it.pages} 页` : "";
+        const stCls = it.badgeClass || "badge-pending";
+        const rmBtn = !uploadedFiles.length
+          ? `<button class="btn-rm" title="移除" onclick="removeStaged(${idx})">×</button>`
+          : "";
+        return `
+          <div class="upload-file-row">
+            <span class="upload-file-name" title="${escHtml(it.name)}">📄 ${escHtml(it.name)}</span>
+            <span class="upload-file-meta">
+              <span>${fmtSize(it.size)}${pagesTxt}</span>
+              <span class="badge ${escHtml(stCls)}" style="margin-left:0;">${escHtml(it.status || "已就绪")}</span>
+              ${rmBtn}
+            </span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function removeStaged(idx) {
+      stagedFiles.splice(idx, 1);
+      uploadedFiles = [];
+      activeUploadId = "";
+      setUploadStats("", "");
+      renderUploadList();
+    }
+
+    function handleSelectedFiles(fileList) {
+      const incoming = Array.from(fileList || []);
+      if (!incoming.length) return;
+      if (incoming.length > MAX_FILES) {
+        setUploadStats(`每次最多上传 ${MAX_FILES} 个 PDF（当前选中 ${incoming.length} 个），请精简后重试。`, "is-error");
+        return;
+      }
+      for (const f of incoming) {
+        if (!f.name.toLowerCase().endsWith(".pdf")) {
+          setUploadStats(`仅接受 PDF 文件：${f.name}`, "is-error");
+          return;
+        }
+        if (f.size > MAX_BYTES) {
+          setUploadStats(`单文件不可超过 20 MiB：${f.name}（${fmtSize(f.size)}）`, "is-error");
+          return;
+        }
+        if (f.size === 0) {
+          setUploadStats(`空文件不可分析：${f.name}`, "is-error");
+          return;
+        }
+      }
+      stagedFiles = incoming;
+      uploadedFiles = [];
+      activeUploadId = "";
+      setUploadStats(`已选中 ${stagedFiles.length} 个 PDF，点击「用这些文件分析」开始上传与核查。`, "");
+      renderUploadList();
+    }
+
+    function resetRunOutput(targetMode) {
+      batchSeq += 1;
+      if (activeRunId) ignoredRunIds.add(activeRunId);
+      if (curRunId) ignoredRunIds.add(curRunId);
+      activeRunId = "";
+      curRunId = "";
+      inputMode = targetMode;
+      liveTrace = [];
+      liveArtifacts = [];
+      noticeList = [];
+      clearProofDisplay();
+      renderLiveTrace();
+      renderDownloads();
+      renderNotices();
+      if (targetMode === "upload") {
+        resultsById = {};
+        activeIds = [];
+        curCase = "";
+        document.getElementById("batchScopeHint").textContent = "当前范围：用户上传 PDF 整批";
+      } else {
+        resultsById = JSON.parse(JSON.stringify(DEFAULT_COMPANIES));
+        activeIds = ["A", "B", "C"];
+        curCase = "A";
+        document.getElementById("batchScopeHint").textContent = "当前范围：预设三家整批";
+      }
+      setModeBadge(isMockMode ? "mock" : "live");
+      renderCase();
+    }
+
+    async function runUpload() {
+      if (!stagedFiles.length && !activeUploadId) {
+        setUploadStats("请先拖拽或选择 1–3 个 PDF 文件。", "is-error");
+        return;
+      }
+      const keepUploadId = activeUploadId;
+      resetRunOutput("upload");
+      const mySeq = batchSeq;
+      activeUploadId = keepUploadId;
+      setStageTag("stageTag1", "1. 上传 PDF 中…", "st-running");
+      setStageTag("stageTag2", "2. 等待规则判定", "st-accent");
+      setStageTag("stageTag3", "3. 等待导出", "st-accent");
+      document.getElementById("dlcStateText").textContent = "状态：准备分析上传文件…";
+
+      try {
+        if (!activeUploadId) {
+          setUploadStats(`正在上传 ${stagedFiles.length} 个 PDF…`, "");
+          const res = await CL.upload(stagedFiles);
+          if (mySeq !== batchSeq || inputMode !== "upload") {
+            if (window.CL && typeof window.CL.clearUpload === "function" && inputMode !== "upload") {
+              window.CL.clearUpload();
+            }
+            return;
+          }
+          activeUploadId = res.upload_id;
+          uploadedFiles = (res.files || []).map(f => ({
+            ...f,
+            status: "已上传",
+            badgeClass: "badge-pending"
+          }));
+          renderUploadList();
+        }
+        setUploadStats(`已上传 ${uploadedFiles.length} 份（upload_id=${activeUploadId}），正在解析与规则判定…`, "");
+        setStageTag("stageTag1", "1. 档案解析中…", "st-running");
+        const note = (document.getElementById("noteInput") || {}).value || "";
+        const rid = await CL.start({ case: "upload", upload_id: activeUploadId, note: note, snapshot_version: snapshotVersion });
+        if (mySeq !== batchSeq) {
+          if (rid) ignoredRunIds.add(rid);
+          return;
+        }
+        if (rid) activeRunId = rid;
+      } catch (e) {
+        if (mySeq !== batchSeq) return;
+        setStageTag("stageTag1", "1. 上传失败", "st-error");
+        setUploadStats(`上传失败：${e.message || e}（未运行，可重试或切回预设样例）`, "is-error");
+        noticeList.push({ level: "error", message: `上传失败：${e.message || e}` });
+        renderNotices();
+        document.getElementById("dlcStateText").textContent = "状态：上传失败";
+      }
+    }
+
+    function switchToPreset() {
+      stagedFiles = [];
+      uploadedFiles = [];
+      activeUploadId = "";
+      const fi = document.getElementById("fileInput");
+      if (fi) fi.value = "";
+      if (window.CL && typeof window.CL.clearUpload === "function") {
+        window.CL.clearUpload();
+      }
+      setUploadStats("", "");
+      renderUploadList();
+      resetRunOutput("preset");
+      document.getElementById("sseInfo").textContent = "已切回预设样例，等待点击「一键开始（预设样例）」";
+      document.getElementById("dlcStateText").textContent = "状态：预设样例待运行";
+    }
+
+    async function runPreset() {
+      activeUploadId = "";
+      if (window.CL && typeof window.CL.clearUpload === "function") {
+        window.CL.clearUpload();
+      }
+      resetRunOutput("preset");
+      const mySeq = batchSeq;
+      setStageTag("stageTag1", "1. 档案解析中…", "st-running");
+      setStageTag("stageTag2", "2. 等待规则判定", "st-accent");
+      setStageTag("stageTag3", "3. 等待导出", "st-accent");
+      document.getElementById("dlcStateText").textContent = "状态：运行中…";
+      const note = (document.getElementById("noteInput") || {}).value || "";
+      const rid = await CL.start({ case: curCase || "t003", note: note, snapshot_version: snapshotVersion });
+      if (mySeq !== batchSeq) {
+        if (rid) ignoredRunIds.add(rid);
+        return;
+      }
+      if (rid) activeRunId = rid;
+    }
+
+    function runStage() {
+      if (inputMode === "upload" && (stagedFiles.length || activeUploadId)) {
+        return runUpload();
+      }
+      return runPreset();
     }
 
     function recalcTax() {
-      const c = resultsById[curCase] || DEFAULT_COMPANIES.A;
+      const c = resultsById[curCase];
       const inp = document.getElementById("taxIncomeInput");
       const raw = inp ? Number(inp.value) : 0;
       const y = Number.isFinite(raw) && raw >= 0 ? raw : 0;
       const t15 = Math.round(y * 15) / 100;
       const t25 = Math.round(y * 25) / 100;
       const delta = Math.round((t25 - t15) * 100) / 100;
-      const applied = c.verdict === "pass" ? "按 15% 自评" : (c.verdict === "fail" ? "按 25% 计税" : "暂按 25% 提示风险");
+      const applied = !c ? "未判定" : (c.verdict === "pass" ? "按 15% 自评" : (c.verdict === "fail" ? "按 25% 计税" : "暂按 25% 提示风险"));
       document.getElementById("taxCalcSummary").innerHTML =
         `15%: <b>${fmtMoney(t15)}</b> · 25%: <b>${fmtMoney(t25)}</b> · 差额: <b>${fmtMoney(delta)}</b>（${applied}）`;
     }
@@ -262,46 +525,93 @@
       const bar = document.getElementById("mainDownloads");
       if (!bar) return;
       if (!liveArtifacts.length) {
-        bar.innerHTML = '<span class="foot-hint">点击「一键开始」后生成可下载 XLSX / DOCX</span>';
+        const msg = (inputMode === "upload" && activeUploadId && !activeIds.length)
+          ? "本次无有效结果，未生成导出文件"
+          : "点击运行后生成可下载 XLSX / DOCX";
+        bar.innerHTML = `<span class="foot-hint">${msg}</span>`;
         return;
       }
       bar.innerHTML = liveArtifacts.map(a => {
         const href = a.url || a.download || "#";
         const kb = a.bytes ? ` (${(a.bytes / 1024).toFixed(1)} KB)` : "";
         const label = a.name || (a.kind ? a.kind.toUpperCase() : "下载产物");
-        return `<a class="btn-dl primary" href="${href}" download="${a.name || ""}">⬇ ${label}${kb}</a>`;
+        return `<a class="btn-dl primary" href="${escHtml(href)}" download="${escHtml(a.name || "")}">⬇ ${escHtml(label)}${kb}</a>`;
+      }).join("");
+    }
+
+    function renderPresetPills() {
+      const box = document.getElementById("presetPills");
+      if (!box) return;
+      if (!activeIds.length) {
+        box.innerHTML = '<span class="foot-hint">暂无可展示企业结果</span>';
+        return;
+      }
+      box.innerHTML = activeIds.map(id => {
+        const c = resultsById[id];
+        if (!c) return "";
+        const st = STATUS_CN[c.verdict] || "待运行";
+        return `<button class="p-pill ${id === curCase ? "active" : ""}" data-cid="${escHtml(id)}" onclick="pickCase('${escHtml(id)}')">${escHtml(id)} · ${escHtml(c.name)}（${escHtml(st)}）</button>`;
       }).join("");
     }
 
     function renderCompanyMatrix() {
       const box = document.getElementById("companyMatrix");
       if (!box) return;
-      box.innerHTML = ["A", "B", "C"].map(id => {
-        const c = resultsById[id] || DEFAULT_COMPANIES[id];
+      if (!activeIds.length) {
+        box.innerHTML = `<div class="chk-sub">${inputMode === "upload" ? "当前上传批次暂无有效解析企业（已阻止回退至预设样例）。" : "等待运行…"}</div>`;
+        return;
+      }
+      box.innerHTML = activeIds.map(id => {
+        const c = resultsById[id];
+        if (!c) return "";
         const v = c.verdict || "pending";
         const tax = c.tax || {};
-        const taxText = tax.t15 !== undefined ? `15% ${fmtMoney(tax.t15)} / 25% ${fmtMoney(tax.t25)}` : "待测算";
+        const taxText = (tax.t15 !== undefined && tax.t15 !== null) ? `15% ${fmtMoney(tax.t15)} / 25% ${fmtMoney(tax.t25)}` : "未提取到应纳税所得额";
         return `
-          <div class="company-card ${id === curCase ? "active" : ""}" onclick="pickCase('${id}')">
+          <div class="company-card ${id === curCase ? "active" : ""}" onclick="pickCase('${escHtml(id)}')">
             <div class="company-card-top">
-              <strong>${id} · ${c.name}</strong>
-              <span class="badge badge-${v}">${STATUS_CN[v] || v}</span>
+              <strong>${escHtml(id)} · ${escHtml(c.name)}</strong>
+              <span class="badge badge-${escHtml(v)}">${escHtml(STATUS_CN[v] || v)}</span>
             </div>
-            <div class="company-card-sub">${c.verdict_label || ""} · ${taxText}</div>
+            <div class="company-card-sub">${escHtml(c.verdict_label || "")} · ${escHtml(taxText)}</div>
           </div>
         `;
       }).join("");
     }
 
     function renderCase() {
-      const c = resultsById[curCase] || DEFAULT_COMPANIES[curCase];
+      const c = curCase ? resultsById[curCase] : null;
+      renderPresetPills();
+      renderCompanyMatrix();
+      renderDownloads();
+
+      if (!c) {
+        const isUp = inputMode === "upload";
+        document.getElementById("filePill").textContent = isUp ? `📎 用户上传 (${uploadedFiles.length || stagedFiles.length} 份 PDF)` : "📎 预设样例：T003 三家档案";
+        document.getElementById("mainHeading").textContent = isUp ? "上传批次 · 暂无有效企业结果" : "等待运行";
+        const vCard = document.getElementById("verdictCard");
+        vCard.className = "vb " + (isUp && noticeList.some(n => n.level === "error") ? "fail" : "pending");
+        document.getElementById("vCount").textContent = isUp && noticeList.some(n => n.level === "error") ? "全部解析失败 / 0 份可用" : "解析中 / 等待结果";
+        document.getElementById("vTax").textContent = "—";
+        document.getElementById("vWarn").textContent = "—";
+        document.getElementById("statGrid").innerHTML = [
+          ["0", "政策核查项"], ["0", "已通过项"], ["0", "一票否决项"], ["0", "待补证项"]
+        ].map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
+        document.getElementById("assetCheckList").innerHTML = `<div class="chk-sub">${isUp ? "上传文件尚未产生可用企业字段（全失败时不会回退到预设 A/B/C）。" : "等待运行…"}</div>`;
+        document.getElementById("mainRows").innerHTML = `<div class="item-detail" style="padding:10px 0;">${isUp ? "当前无有效解析结果，请查看上方提示或检查 PDF 是否为可提取文本的档案。" : "请点击上方按钮触发分析。"}</div>`;
+        recalcTax();
+        return;
+      }
+
       const checks = c.checks || [];
       const passCnt = checks.filter(x => x.status === "pass").length;
       const failCnt = checks.filter(x => x.status === "fail").length;
       const missCnt = checks.filter(x => x.status === "missing").length;
 
       document.getElementById("mainHeading").textContent = `${c.company_id || curCase} · ${c.name}`;
-      document.getElementById("filePill").textContent = `📎 ${curCase}-${c.name}.pdf`;
+      document.getElementById("filePill").textContent = inputMode === "upload"
+        ? `📎 上传文件 · ${c.name}`
+        : `📎 预设样例 · ${curCase}-${c.name}.pdf`;
 
       const vCard = document.getElementById("verdictCard");
       vCard.className = "vb " + (c.verdict === "pass" ? "pass" : (c.verdict === "fail" ? "fail" : "pending"));
@@ -309,13 +619,13 @@
 
       const tax = c.tax || {};
       document.getElementById("vTax").textContent =
-        tax.t15 !== undefined ? `${fmtMoney(tax.t15)} vs ${fmtMoney(tax.t25)}` : "—";
+        (tax.t15 !== undefined && tax.t15 !== null) ? `${fmtMoney(tax.t15)} vs ${fmtMoney(tax.t25)}` : "未载明所得额";
       const missList = c.missing_evidence || c.missing || [];
       document.getElementById("vWarn").textContent =
         missList.length ? `${missList.length} 项待补证` : (failCnt ? `${failCnt} 项不通过` : "0 项缺失");
 
       const inp = document.getElementById("taxIncomeInput");
-      if (inp && tax.taxable_income !== undefined) {
+      if (inp && tax.taxable_income !== undefined && tax.taxable_income !== null) {
         inp.value = tax.taxable_income;
       }
       recalcTax();
@@ -347,7 +657,7 @@
         }).join("");
       } else {
         document.getElementById("assetCheckList").innerHTML =
-          '<div class="chk-sub">点击「一键开始」后将从真实 PDF 解析出每条字段的 <code>bbox</code> 坐标并挂在这里。</div>';
+          '<div class="chk-sub">点击「一键开始（预设样例）」或「用这些文件分析」后将从真实 PDF 解析出每条字段的 <code>bbox</code> 坐标并挂在这里。</div>';
       }
 
       const shownChecks = rowFilter === "issues"
@@ -376,31 +686,18 @@
       } else {
         document.getElementById("mainRows").innerHTML =
           '<div class="item-detail" style="padding:10px 0;">' +
-          (checks.length ? "当前筛选无异常或待补证项。" : "尚未运行规则引擎，请点击上方「一键开始」触发真实 PDF 解析与三态规则判定。") +
+          (checks.length ? "当前筛选无异常或待补证项。" : "尚未运行规则引擎，请点击上方按钮触发真实 PDF 解析与三态规则判定。") +
           "</div>";
       }
 
       if (policyRefs.length) {
-        document.getElementById("policyList").innerHTML = policyRefs.map(p => `<li>${p}</li>`).join("");
+        document.getElementById("policyList").innerHTML = policyRefs.map(p => `<li>${escHtml(p)}</li>`).join("");
       }
-
-      document.querySelectorAll("#presetPills .p-pill").forEach(b => {
-        b.classList.toggle("active", b.dataset.cid === curCase);
-      });
-      renderCompanyMatrix();
-      renderDownloads();
     }
 
-    function pickCase(k, btn) {
+    function pickCase(k) {
       curCase = k;
-      const img = document.getElementById("sourceImg");
-      const meta = document.getElementById("sourceMeta");
-      const api = document.getElementById("proofApi");
-      const txt = document.getElementById("proofText");
-      if (img) { img.style.display = "none"; img.removeAttribute("src"); }
-      if (meta) { meta.textContent = ""; meta.classList.remove("is-error"); }
-      if (api) api.textContent = `GET /api/source?doc_id=${k}&page=1&bbox=...`;
-      if (txt) txt.textContent = `已切换至 ${k} 公司，点击上方任意「P.N 溯源」或左侧字段查看该企业原文切片。`;
+      clearProofDisplay(`已切换至 ${k}，点击上方任意「P.N 溯源」或左侧字段查看该企业原文切片。`);
       renderCase();
     }
 
@@ -411,6 +708,7 @@
 
     function showProofRefs(source_refs, txt) {
       if (!source_refs || !source_refs.length) return;
+      expectedDocPrefix = String(source_refs[0].doc_id || "");
       document.getElementById("proofApi").textContent = source_refs.map(r => {
         const sp = r.space || "pdf_pt";
         const dpi = r.dpi ? `&dpi=${r.dpi}` : "";
@@ -424,30 +722,59 @@
       document.getElementById("traceStrip").classList.toggle("open");
     }
 
-    function runStage() {
+    async function rerunStage(tpl) {
+      if (inputMode === "upload" && !activeUploadId) {
+        setUploadStats("当前尚未上传成功，请先点击「用这些文件分析」。", "is-error");
+        return;
+      }
+      batchSeq += 1;
+      const mySeq = batchSeq;
+      if (activeRunId) ignoredRunIds.add(activeRunId);
+      activeRunId = "";
       liveTrace = [];
       liveArtifacts = [];
+      noticeList = [];
+      clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
-      setModeBadge(isMockMode ? "mock" : "live");
-      setStageTag("stageTag1", "1. 档案解析中…", "st-running");
-      setStageTag("stageTag2", "2. 等待规则判定", "st-accent");
-      setStageTag("stageTag3", "3. 等待导出", "st-accent");
-      document.getElementById("dlcStateText").textContent = "状态：运行中…";
-      const note = (document.getElementById("noteInput") || {}).value || "";
-      CL.start({ case: curCase, note: note, snapshot_version: snapshotVersion });
-    }
-
-    function rerunStage(tpl) {
-      liveTrace = [];
-      liveArtifacts = [];
-      renderLiveTrace();
-      renderDownloads();
+      renderNotices();
+      if (inputMode === "upload") {
+        resultsById = {};
+        activeIds = [];
+        curCase = "";
+        renderCase();
+      }
       setStageTag("stageTag1", "1. 整批重解析…", "st-running");
       setStageTag("stageTag2", "2. 等待规则判定", "st-accent");
       setStageTag("stageTag3", "3. 等待导出", "st-accent");
       document.getElementById("dlcStateText").textContent = "状态：整批重跑中…";
-      CL.rerun({ run_id: curRunId, recipe: { snapshot_version: snapshotVersion, resource_ids: ["A", "B", "C"], scope: "batch", template: tpl, options: {} } });
+      const recipe = {
+        snapshot_version: snapshotVersion,
+        resource_ids: activeIds.length ? activeIds : ["A", "B", "C"],
+        scope: "batch",
+        template: tpl,
+        options: {}
+      };
+      const payload = { run_id: curRunId, recipe };
+      if (inputMode === "upload" && activeUploadId) {
+        payload.upload_id = activeUploadId;
+        recipe.upload_id = activeUploadId;
+      }
+      const out = await CL.rerun(payload);
+      const rid = out && out.run_id;
+      if (mySeq !== batchSeq) {
+        if (rid) ignoredRunIds.add(rid);
+        return;
+      }
+      if (rid) activeRunId = rid;
+    }
+
+    function isStaleEvent(d) {
+      const rid = d && d.run_id;
+      if (!rid) return false;
+      if (ignoredRunIds.has(rid)) return true;
+      if (activeRunId && rid !== activeRunId) return true;
+      return false;
     }
 
     function applyCompanyResult(r) {
@@ -461,6 +788,8 @@
         company_id: cid,
         name: r.name || r.title || prev.name || cid
       };
+      if (!activeIds.includes(cid)) activeIds.push(cid);
+      if (!curCase || !activeIds.includes(curCase)) curCase = activeIds[0];
       if (Array.isArray(r.policy_refs) && r.policy_refs.length) {
         policyRefs = r.policy_refs;
       }
@@ -469,8 +798,9 @@
 
     document.addEventListener("cl:stage", (ev) => {
       const d = ev.detail || {};
+      if (isStaleEvent(d)) return;
       if (d.mode === "mock") setModeBadge("mock");
-      liveTrace.push(`<span>#${d.step || "?"} ${d.name || "stage"} (${d.status || "ok"}, ${d.latency_ms || 0}ms)</span>`);
+      liveTrace.push(`<span>#${d.step || "?"} ${escHtml(d.name || "stage")} (${escHtml(d.status || "ok")}, ${d.latency_ms || 0}ms)</span>`);
       renderLiveTrace();
       if (d.name === "parse" && d.status === "done") {
         setStageTag("stageTag1", "1. 档案解析完成", "");
@@ -485,8 +815,9 @@
 
     document.addEventListener("cl:resource", (ev) => {
       const d = ev.detail || {};
+      if (isStaleEvent(d)) return;
       if (d.mode === "mock") setModeBadge("mock");
-      liveTrace.push(`<span>[company] ${d.id || ""} ${d.verdict || ""}</span>`);
+      liveTrace.push(`<span>[company] ${escHtml(d.id || "")} ${escHtml(d.verdict || "")}</span>`);
       renderLiveTrace();
       if (d.checks || d.verdict || d.tax) {
         applyCompanyResult(d);
@@ -495,12 +826,14 @@
 
     document.addEventListener("cl:result", (ev) => {
       const d = ev.detail || {};
+      if (isStaleEvent(d)) return;
       applyCompanyResult(d);
     });
 
     document.addEventListener("cl:artifact", (ev) => {
       const d = ev.detail || {};
-      liveTrace.push(`<span>[artifact] ${d.name || d.kind || ""} (${d.bytes || 0}B)</span>`);
+      if (isStaleEvent(d)) return;
+      liveTrace.push(`<span>[artifact] ${escHtml(d.name || d.kind || "")} (${d.bytes || 0}B)</span>`);
       renderLiveTrace();
       if (d.url || d.download) {
         liveArtifacts.push(d);
@@ -510,49 +843,131 @@
 
     document.addEventListener("cl:notice", (ev) => {
       const d = ev.detail || {};
+      if (isStaleEvent(d)) return;
       const msg = d.text || d.message || "";
       if (d.mode === "mock") setModeBadge("mock");
       if (msg) {
-        const banner = document.getElementById("scopeBanner");
-        if (banner) {
-          banner.textContent = msg;
-          banner.classList.toggle("is-warn", d.level === "warn" || d.level === "error" || d.mode === "mock");
-        }
-        liveTrace.push(`<span>[notice:${d.level || "info"}] ${msg}</span>`);
+        noticeList.push({ level: d.level || "info", mode: d.mode, message: msg });
+        renderNotices();
+        liveTrace.push(`<span>[notice:${escHtml(d.level || "info")}] ${escHtml(msg)}</span>`);
         renderLiveTrace();
       }
     });
 
     document.addEventListener("cl:done", (ev) => {
       const d = ev.detail || {};
+      if (isStaleEvent(d)) return;
       if (d.run_id) curRunId = d.run_id;
-      setModeBadge(d.mode === "mock" ? "mock" : "live");
+      const isMock = d.mode === "mock";
+      setModeBadge(isMock ? "mock" : "live");
+
       if (Array.isArray(d.results)) {
+        if (inputMode === "upload") {
+          resultsById = {};
+          activeIds = [];
+          curCase = "";
+        }
         d.results.forEach(applyCompanyResult);
       }
-      if (d.error) {
-        setStageTag("stageTag2", "2. 运行异常", "st-error");
-        document.getElementById("dlcStateText").textContent = "状态：运行异常";
+
+      if (inputMode === "upload") {
+        const nUploaded = uploadedFiles.length;
+        const mParsed = activeIds.length;
+        const xPending = activeIds.filter(id => {
+          const r = resultsById[id];
+          return r && Array.isArray(r.missing_evidence) && r.missing_evidence.length > 0;
+        }).length;
+
+        uploadedFiles = uploadedFiles.map((f, idx) => {
+          const cid = String.fromCharCode(65 + idx);
+          const matched = resultsById[cid];
+          if (matched) {
+            return {
+              ...f,
+              status: STATUS_CN[matched.verdict] || "已解析",
+              badgeClass: `badge-${matched.verdict || "pending"}`
+            };
+          }
+          return { ...f, status: "解析失败/跳过", badgeClass: "badge-fail" };
+        });
+        renderUploadList();
+
+        if (mParsed === 0 || d.error || isMock) {
+          setUploadStats(`已上传 ${nUploaded} 份 / 解析成功 0 家 / 待补证 0 家 · ${isMock ? "后端返回 mock（禁止回退样例）" : "未生成结果（未回退到预设样例）"}`, "is-error");
+          setStageTag("stageTag1", "1. 解析无可用结果", "st-error");
+          setStageTag("stageTag2", "2. 未生成判定", "st-error");
+          setStageTag("stageTag3", "3. 无导出产物", "st-error");
+          document.getElementById("dlcStateText").textContent = "状态：上传批次无可用结果";
+        } else {
+          setUploadStats(`已上传 ${nUploaded} 份 / 解析成功 ${mParsed} 家 / 待补证 ${xPending} 家`, xPending ? "" : "is-ok");
+          setStageTag("stageTag1", "1. 档案解析完成", "");
+          setStageTag("stageTag2", "2. 三态与税额完成", "");
+          setStageTag("stageTag3", liveArtifacts.length ? "3. XLSX/DOCX 可下载" : "3. 完成", "");
+          document.getElementById("dlcStateText").textContent = `状态：上传分析完成 (${d.elapsed_ms || "?"}ms)`;
+        }
       } else {
-        setStageTag("stageTag1", "1. 档案解析完成", "");
-        setStageTag("stageTag2", "2. 三态与税额完成", "");
-        setStageTag("stageTag3", liveArtifacts.length ? "3. XLSX/DOCX 可下载" : "3. 完成", "");
-        document.getElementById("dlcStateText").textContent =
-          d.mode === "mock" ? "状态：MOCK 演示完成（非真实结果）" : `状态：真实链路完成 (${d.elapsed_ms || "?"}ms)`;
+        if (d.error) {
+          setStageTag("stageTag2", "2. 运行异常", "st-error");
+          document.getElementById("dlcStateText").textContent = "状态：运行异常";
+        } else {
+          setStageTag("stageTag1", "1. 档案解析完成", "");
+          setStageTag("stageTag2", "2. 三态与税额完成", "");
+          setStageTag("stageTag3", liveArtifacts.length ? "3. XLSX/DOCX 可下载" : "3. 完成", "");
+          document.getElementById("dlcStateText").textContent =
+            isMock ? "状态：MOCK 演示完成（非真实结果）" : `状态：预设样例完成 (${d.elapsed_ms || "?"}ms)`;
+        }
       }
       renderCase();
       renderLiveTrace();
     });
 
+    // Drag-and-drop & file picker wiring
+    const dz = document.getElementById("dropZone");
+    const fi = document.getElementById("fileInput");
+    if (fi) {
+      fi.addEventListener("change", (ev) => handleSelectedFiles(ev.target.files));
+    }
+    if (dz) {
+      ["dragenter", "dragover"].forEach(evt => {
+        dz.addEventListener(evt, (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          dz.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach(evt => {
+        dz.addEventListener(evt, (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          dz.classList.remove("is-dragover");
+        });
+      });
+      dz.addEventListener("drop", (ev) => {
+        if (ev.dataTransfer && ev.dataTransfer.files) {
+          handleSelectedFiles(ev.dataTransfer.files);
+        }
+      });
+    }
+
     const sourceMetaEl = document.getElementById("sourceMeta");
     if (sourceMetaEl && window.MutationObserver) {
       new MutationObserver(() => {
         const t = sourceMetaEl.textContent || "";
+        if (t && !t.startsWith("加载中") && expectedDocPrefix !== null) {
+          if (expectedDocPrefix === "" || (t !== "无 source_refs" && !t.startsWith("取原文失败") && !t.includes(expectedDocPrefix + " "))) {
+            const img = document.getElementById("sourceImg");
+            if (img) { img.style.display = "none"; img.removeAttribute("src"); }
+            sourceMetaEl.textContent = "";
+            sourceMetaEl.classList.remove("is-error");
+            return;
+          }
+        }
         const isErr = t.startsWith("该处未定位到原文") || t.startsWith("取原文失败") || t === "无 source_refs";
         sourceMetaEl.classList.toggle("is-error", isErr);
       }).observe(sourceMetaEl, { childList: true, characterData: true, subtree: true });
     }
 
+    renderUploadList();
     renderCase();
   </script>
 </body>

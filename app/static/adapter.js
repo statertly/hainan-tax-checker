@@ -10,16 +10,40 @@
   const setSse = (t) => { const el = $("sseInfo"); if (el) el.textContent = t; };
 
   let runSeq = 0;
+  let lastUploadId = null;
+  let currentEs = null;
+  let currentRunId = null;
+
+  async function upload(fileList) {
+    const fd = new FormData();
+    Array.from(fileList || []).forEach((f) => fd.append("files", f, f.name));
+    const r = await fetch("/api/upload", { method: "POST", body: fd });
+    let body = {};
+    try { body = await r.json(); } catch (_) {}
+    if (!r.ok) throw new Error(body.detail || ("HTTP " + r.status));
+    lastUploadId = body.upload_id;
+    setSse(`已上传 ${body.files.length} 个文件 · upload_id=${lastUploadId}`);
+    return body;
+  }
+
+  // 只提供查询，不再隐式注入：请求以调用方显式 upload_id 为准
+  function getUploadId() { return lastUploadId; }
+
+  function clearUpload() {
+    lastUploadId = null;
+    setSse("已切回预设样例");
+  }
 
   async function start(input) {
     setSse("POST /api/run → 等待 run_id ...");
     if (MODE === "mock") return mockRun(input);
+    const payload = Object.assign({}, input || {});
     let runId;
     try {
       const r = await fetch("/api/run", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(input || {}),
+        body: JSON.stringify(payload),
       });
       if (!r.ok) throw new Error("HTTP " + r.status);
       runId = (await r.json()).run_id;
@@ -32,10 +56,14 @@
   }
 
   function openStream(runId) {
+    if (currentEs) { currentEs.close(); currentEs = null; }
+    currentRunId = runId;
     setSse(`POST /api/run → ${runId} → SSE 连接中`);
     const es = new EventSource("/api/events/" + runId);
+    currentEs = es;
     ["stage", "resource", "result", "artifact", "notice", "done"].forEach((name) => {
       es.addEventListener(name, (ev) => {
+        if (runId !== currentRunId) return;  // 旧流回包直接丢弃
         let d = {};
         try { d = JSON.parse(ev.data || "{}"); } catch (_) {}
         emit(name, d);
@@ -43,23 +71,30 @@
         if (name === "done") {
           setSse(`GET /api/events/${runId} → done · ${d.elapsed_ms || "?"}ms`);
           es.close();
+          if (currentEs === es) currentEs = null;
         }
       });
     });
-    es.onerror = () => { setSse("SSE 中断（已关闭）"); es.close(); };
+    es.onerror = () => {
+      if (runId !== currentRunId) return;
+      setSse("SSE 中断（已关闭）");
+      es.close();
+      if (currentEs === es) currentEs = null;
+    };
   }
 
   async function rerun(payload) {
     try {
+      const body = Object.assign({}, payload || {});
       const r = await fetch("/api/rerun", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload || {}),
+        body: JSON.stringify(body),
       });
-      const body = await r.json();
-      setSse(`POST /api/rerun → ${r.status} · ${body.mode || ""}`);
-      if (body.run_id && MODE !== "mock") openStream(body.run_id);
-      return body;
+      const out = await r.json();
+      setSse(`POST /api/rerun → ${r.status} · ${out.mode || ""}`);
+      if (out.run_id && MODE !== "mock") openStream(out.run_id);
+      return out;
     } catch (e) {
       setSse("POST /api/rerun 失败：" + e.message);
       return null;
@@ -123,7 +158,7 @@
     return id;
   }
 
-  window.CL = { start, rerun, showSource, MODE };
+  window.CL = { start, rerun, upload, clearUpload, getUploadId, showSource, MODE };
 
   // 只读测试钩子：?autorun=1 自动跑一次；?probe=1 顺带取一处原文裁图。无参数时不生效。
   const qs = new URLSearchParams(location.search);

@@ -104,6 +104,86 @@ button.btn-full { width: 100%; justify-content: center; }
 .p-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; }
 .p-pill.active { background: #111827; color: #fff; border-color: #111827; }
 
+/* Upload Dock (1-3 PDFs, separated from preset samples) */
+.upload-dock {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: 340px 1fr auto;
+  gap: 14px;
+  align-items: center;
+}
+@media (max-width: 1020px) {
+  .upload-dock { grid-template-columns: 1fr; }
+}
+.drop-zone {
+  border: 1.5px dashed var(--border-strong);
+  background: #F8FAFC;
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.drop-zone:hover, .drop-zone.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.drop-zone strong { font-size: 13px; display: block; color: var(--fg); }
+.drop-zone span { font-size: 11.5px; color: var(--fg-subtle); display: block; margin-top: 2px; }
+.upload-mid { min-width: 0; }
+.upload-file-list { display: flex; flex-direction: column; gap: 6px; }
+.upload-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  font-size: 12px;
+}
+.upload-file-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upload-file-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--fg-subtle);
+}
+.upload-stats {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+.upload-stats.is-error { color: var(--err); }
+.upload-stats.is-ok { color: var(--ok); }
+.upload-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  min-width: 170px;
+}
+.btn-rm {
+  border: none;
+  background: transparent;
+  color: var(--fg-subtle);
+  padding: 0 4px;
+  font-size: 13px;
+}
+.btn-rm:hover { color: var(--err); background: transparent; }
+
 /* Compact Progress Ribbon */
 .ribbon {
   display: flex;
@@ -275,6 +355,15 @@ button.btn-full { width: 100%; justify-content: center; }
   border-left-color: var(--warn);
   color: #92400E;
 }
+.scope-banner.is-error {
+  background: var(--err-soft);
+  border-color: #FECACA;
+  border-left-color: var(--err);
+  color: #991B1B;
+}
+.notice-line + .notice-line { margin-top: 4px; padding-top: 4px; border-top: 1px dashed rgba(0, 0, 0, 0.08); }
+.notice-line.notice-warn { color: #B45309; font-weight: 600; }
+.notice-line.notice-error { color: var(--err); font-weight: 700; }
 
 .value-banner {
   display: grid;

@@ -12,14 +12,17 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
 
 import pymupdf
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -28,6 +31,9 @@ ROOT = BASE.parent                              # .../entry
 SAMPLES = ROOT.parent / "assets" / "samples"    # .../codeland-20261204/assets/samples
 T003_ARCHIVES = ROOT / "samples" / "t003" / "archives"
 ARTIFACTS = ROOT / "artifacts"
+UPLOADS_DIR = ROOT / "uploads"
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_UPLOAD_FILES = 3
 
 STATIC_DOCS = {
     "mixed": SAMPLES / "synthetic" / "mixed_report.pdf",
@@ -60,11 +66,76 @@ app = FastAPI(title="CodeLand T003")
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 RUNS: dict[str, dict[str, Any]] = {}
+UPLOADS: dict[str, dict[str, Any]] = {}
+UPLOADS_INDEX = UPLOADS_DIR / "index.json"
+
+
+def _save_uploads() -> None:
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    data = {}
+    for uid, up in UPLOADS.items():
+        metas = []
+        for s in up.get("meta", []):
+            item = {k: v for k, v in s.items() if k != "path"}
+            item["file"] = Path(s.get("path", "")).name or s.get("file", "")
+            metas.append(item)
+        data[uid] = {"created": up.get("created"), "meta": metas}
+    tmp = UPLOADS_INDEX.with_name(UPLOADS_INDEX.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, UPLOADS_INDEX)  # 原子替换，避免半写文件
+
+
+def _load_uploads() -> None:
+    """重启后仍能按 upload_id 复查已上传文件（恢复 path，避免下一批覆盖名字）。"""
+    if not UPLOADS_INDEX.exists():
+        return
+    try:
+        data = json.loads(UPLOADS_INDEX.read_text(encoding="utf-8"))
+    except Exception:
+        return
+    for uid, up in data.items():
+        folder = UPLOADS_DIR / uid
+        files: dict[int, str] = {}
+        metas: list[dict[str, Any]] = []
+        for s in up.get("meta", []):
+            p = folder / str(s.get("file", ""))
+            if s.get("n") is None or not p.exists():
+                continue
+            files[int(s["n"])] = str(p)
+            metas.append({**s, "path": str(p)})
+        if files:
+            UPLOADS[uid] = {"files": files, "meta": metas, "created": up.get("created", 0)}
+
+
+_load_uploads()
+
+
+def _upload_filename(file: UploadFile, number: int) -> str:
+    name = file.filename or f"file{number}.pdf"
+    disposition = file.headers.get("content-disposition", "")
+    try:
+        disposition.encode("latin-1").decode("utf-8")
+    except UnicodeDecodeError:
+        # Multipart parsers may fall back to Latin-1 for legacy GBK clients.
+        try:
+            name = name.encode("latin-1").decode("gbk")
+        except UnicodeError:
+            pass
+    return name.replace("\\", "/").rsplit("/", 1)[-1]
 
 
 def _resolve_doc(doc_id: str) -> Path | None:
     if doc_id in STATIC_DOCS:
         p = STATIC_DOCS[doc_id]
+        return p if p.exists() else None
+    # 用户上传：up-<upload_id>-<n>
+    m = re.match(r"^up-([0-9a-f]{6,})-(\d+)$", doc_id)
+    if m:
+        up = UPLOADS.get(m.group(1))
+        n = int(m.group(2))
+        if not up or n not in up["files"]:
+            return None
+        p = Path(up["files"][n])
         return p if p.exists() else None
     # T003 档案：只允许 A/B/C（兼容 t003-A 前缀），不接受任意 glob
     cid = doc_id.split("-")[-1] if doc_id.lower().startswith("t003-") else doc_id
@@ -99,6 +170,70 @@ def health() -> dict:
     }
 
 
+@app.post("/api/upload")
+async def api_upload(files: list[UploadFile] = File(...)) -> dict:
+    """收 1–3 个 PDF（单个 ≤20MB），落 entry/uploads/<upload_id>/，返回 sha256。
+
+    只存不执行；不可解析的 PDF 直接拒收（400），不留半成品。
+    """
+    if not 1 <= len(files) <= MAX_UPLOAD_FILES:
+        raise HTTPException(status_code=400, detail=f"需要 1–{MAX_UPLOAD_FILES} 个 PDF")
+    upload_id = uuid.uuid4().hex[:10]
+    folder = UPLOADS_DIR / upload_id
+    folder.mkdir(parents=True, exist_ok=True)
+    saved: list[dict[str, Any]] = []
+    try:
+        for i, f in enumerate(files, start=1):
+            raw_name = _upload_filename(f, i)
+            if not raw_name.lower().endswith(".pdf"):
+                raise HTTPException(status_code=400, detail=f"{raw_name}: 只接受 PDF")
+            safe_name = re.sub(r"[^\w.\-\u4e00-\u9fff]+", "_", raw_name)[:80]
+            target = folder / f"{i}-{safe_name}"
+            digest = hashlib.sha256()
+            size = 0
+            with target.open("wb") as out:
+                while True:
+                    chunk = await f.read(1 << 20)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_UPLOAD_BYTES:
+                        raise HTTPException(status_code=413, detail=f"{raw_name}: 单文件超过 20MB")
+                    digest.update(chunk)
+                    out.write(chunk)
+            try:
+                # 用内存流校验：避免原生库持有磁盘句柄，导致 Windows 清理失败
+                blob = target.read_bytes()
+                doc = pymupdf.open(stream=blob, filetype="pdf")
+                is_pdf = bool(doc.is_pdf)
+                pages = doc.page_count
+                doc.close()
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"{raw_name}: 不是可解析的 PDF")
+            if not is_pdf:
+                raise HTTPException(status_code=400, detail=f"{raw_name}: 不是真正的 PDF 文件")
+            saved.append({"n": i, "name": raw_name, "size": size, "pages": pages,
+                          "sha256": digest.hexdigest(), "path": str(target)})
+            await f.close()
+    except Exception:
+        for leftover in folder.glob("*"):
+            try:
+                leftover.unlink()
+            except OSError:
+                pass  # 清理失败不掩盖原始错误
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
+        raise
+    UPLOADS[upload_id] = {"files": {s["n"]: s["path"] for s in saved}, "meta": saved, "created": time.time()}
+    _save_uploads()
+    return {
+        "upload_id": upload_id,
+        "files": [{k: v for k, v in s.items() if k != "path"} for s in saved],
+    }
+
+
 @app.post("/api/run")
 async def api_run(req: Request) -> dict:
     try:
@@ -107,12 +242,26 @@ async def api_run(req: Request) -> dict:
         raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="body must be a JSON object")
+    upload_id = str(body.get("upload_id") or "").strip()
+    doc_paths = None
+    upload_meta = None
+    if upload_id:
+        up = UPLOADS.get(upload_id)
+        if not up:
+            raise HTTPException(status_code=404, detail=f"unknown upload_id: {upload_id}")
+        doc_paths = [up["files"][k] for k in sorted(up["files"])]
+        upload_meta = [{k: v for k, v in s.items() if k != "path"} for s in up.get("meta", [])]
     run_id = "r-" + uuid.uuid4().hex[:8]
-    RUNS[run_id] = {"input": body, "artifacts": {}, "created": time.time()}
+    if upload_id:
+        body["file_names"] = [s.get("name") for s in (upload_meta or [])]
+    RUNS[run_id] = {"input": body, "doc_paths": doc_paths,
+                    "upload": {"upload_id": upload_id, "files": upload_meta} if upload_id else None,
+                    "artifacts": {}, "created": time.time()}
     return {
         "run_id": run_id,
         "snapshot_version": body.get("snapshot_version", "snap_v1"),
         "mode": "pipeline" if _iter_run else "mock",
+        "upload_id": upload_id or None,
     }
 
 
@@ -122,6 +271,10 @@ def api_events(run_id: str) -> StreamingResponse:
     if rec is None:
         raise HTTPException(status_code=404, detail=f"unknown run_id: {run_id}")
     body = rec["input"]
+    doc_paths = rec.get("doc_paths")
+    options = dict(body)
+    if rec.get("upload"):
+        options["upload"] = rec["upload"]
 
     def gen() -> Iterator[str]:
         t0 = time.time()
@@ -154,7 +307,7 @@ def api_events(run_id: str) -> StreamingResponse:
             return
 
         try:
-            events = (_iter_run(None, body, run_id) if _iter_run
+            events = (_iter_run(doc_paths, options, run_id) if _iter_run
                       else _run_events(str(body.get("case", "t003")), str(body.get("note", ""))))
             for name, data in events:
                 if name == "artifact":
@@ -182,13 +335,27 @@ async def api_rerun(req: Request) -> dict:
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="body must be a JSON object")
     recipe = body.get("recipe") or {}
+    upload_id = str(body.get("upload_id") or recipe.get("upload_id") or "").strip()
+    doc_paths = None
+    upload_meta = None
+    if upload_id:
+        up = UPLOADS.get(upload_id)
+        if not up:
+            raise HTTPException(status_code=404, detail=f"unknown upload_id: {upload_id}")
+        doc_paths = [up["files"][k] for k in sorted(up["files"])]
+        upload_meta = [{k: v for k, v in s.items() if k != "path"} for s in up.get("meta", [])]
     run_id = "r-" + uuid.uuid4().hex[:8]
+    file_names = [s.get("name") for s in (upload_meta or [])]
     RUNS[run_id] = {
-        "input": {"snapshot_version": recipe.get("snapshot_version"), "recipe": recipe},
+        "input": {"snapshot_version": recipe.get("snapshot_version"), "upload_id": upload_id,
+                  "recipe": recipe, "file_names": file_names},
+        "doc_paths": doc_paths,
+        "upload": {"upload_id": upload_id, "files": upload_meta} if upload_id else None,
         "artifacts": {},
         "created": time.time(),
     }
-    return {"accepted": True, "run_id": run_id, "mode": recipe.get("template", "rerun"), "recipe": recipe}
+    return {"accepted": True, "run_id": run_id, "mode": recipe.get("template", "rerun"),
+            "recipe": recipe, "upload_id": upload_id or None}
 
 
 @app.get("/api/artifact/{run_id}/{name}")

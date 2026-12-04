@@ -22,6 +22,25 @@ STATUS_FILL = {
     "missing": PatternFill("solid", fgColor="FFF4E0"),
 }
 
+SUGGEST = {
+    "注册在海南自贸港": "补工商登记/营业执照等注册地证明",
+    "鼓励类产业目录 + 主营业务收入占比 ≥ 60%": "补鼓励类目录匹配说明与收入总额构成",
+    "实质性运营·生产经营在海南": "补场所租赁/设备清单/管理控制与合同材料",
+    "实质性运营·人员在海南（183 天阶梯）": "补 183 天居住证明、社保记录与海南银行发薪流水",
+    "实质性运营·账务在海南": "补账务档案存放、基本户与结算户开立证明",
+    "实质性运营·财产在海南": "补财产权属/使用权与实际使用材料",
+    "负面清单（空壳/走票）": "补实际经营职能与业务合同材料",
+    "注册地址与实际经营一致": "补实际经营地址与联系方式材料",
+}
+DEFAULT_SUGGEST = "补充对应证明材料；补齐后重跑 L3"
+
+
+def _set_text(cell, value):
+    """强制按字符串写入，避免以 = + - @ 开头的公司名/文件名被 Excel 当公式。"""
+    cell.value = value
+    cell.data_type = "s"
+    return cell
+
 
 def _money(v):
     return None if v is None else float(v)
@@ -54,6 +73,7 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
             _money(tax.get("taxable_income")), _money(tax.get("t15")), _money(tax.get("t25")),
             _money(tax.get("delta")), f"{tax.get('applied_rate', 0):.0%}" if tax else "",
         ])
+        _set_text(ws.cell(row=ws.max_row, column=1), r["name"])
         ws.cell(row=ws.max_row, column=2).fill = STATUS_FILL.get(r["verdict"], PatternFill())
     widths = [28, 24, 14, 34, 40, 14, 14, 14, 14, 10]
     for i, w in enumerate(widths, start=1):
@@ -74,6 +94,7 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
     for r in results:
         for c in r["checks"]:
             ws2.append([r["name"], c["label"], STATUS_CN.get(c["status"], c["status"]), c["detail"]])
+            _set_text(ws2.cell(row=ws2.max_row, column=1), r["name"])
             ws2.cell(row=ws2.max_row, column=3).fill = STATUS_FILL.get(c["status"], PatternFill())
     for i, w in enumerate([28, 40, 10, 80], start=1):
         ws2.column_dimensions[get_column_letter(i)].width = w
@@ -89,7 +110,10 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
         cell.fill = PatternFill("solid", fgColor="1F2937")
     for r in results:
         for item in r["missing_evidence"]:
-            ws3.append([r["name"], item, "补居住证明/社保记录/海南银行发薪流水；补齐后重跑 L3"])
+            sugg = SUGGEST.get(item, DEFAULT_SUGGEST)
+            ws3.append([r["name"], item, sugg])
+            _set_text(ws3.cell(row=ws3.max_row, column=1), r["name"])
+            _set_text(ws3.cell(row=ws3.max_row, column=3), sugg)
     for i, w in enumerate([28, 40, 60], start=1):
         ws3.column_dimensions[get_column_letter(i)].width = w
     for row in ws3.iter_rows(min_row=2):

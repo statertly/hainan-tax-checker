@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -42,18 +43,46 @@ def _ensure_archives() -> list[dict]:
     return parsed
 
 
-def _parse_inputs(doc_paths: list[str] | None) -> list[dict]:
+def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
+                  file_names: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+    """返回 (parsed, errors)。上传模式按顺序映射 A/B/C，doc_id 用 up-<upload_id>-<n>。
+
+    upload_id 存在但 doc_paths 为空时返回空结果，绝不回退到预设样例。
+    """
     if not doc_paths:
-        return _ensure_archives()
-    parsed = []
-    for path in doc_paths:
-        stem = Path(path).stem
-        cid = stem.split("-")[0].strip().upper()
-        p = parse_archive(path, cid, doc_id=_doc_id(cid))
-        p["name"] = stem.split("-", 1)[1] if "-" in stem else stem
-        p["source_files"] = {"pdf": path}
-        parsed.append(p)
-    return parsed
+        if upload_id:
+            return [], []
+        return _ensure_archives(), []
+    parsed, errors = [], []
+    for idx, path in enumerate(doc_paths):
+        display = Path(file_names[idx]).stem if file_names and idx < len(file_names) else Path(path).stem
+        if upload_id:
+            display = re.sub(r"^\d+[-_]", "", display).strip() or display
+        try:
+            if upload_id:
+                cid = chr(65 + idx) if idx < 26 else f"C{idx + 1}"
+                doc_id = f"up-{upload_id}-{idx + 1}"
+            else:
+                cid = display.split("-")[0].strip().upper()
+                doc_id = _doc_id(cid)
+            p = parse_archive(path, cid, doc_id=doc_id)
+            if p.get("raw_lines", 0) == 0:
+                errors.append({
+                    "name": display,
+                    "path": path,
+                    "error": "无文本层（疑似扫描件），需 OCR；本版本跳过",
+                })
+                continue
+            p["name"] = display.split("-", 1)[1] if (not upload_id and "-" in display) else display
+            p["source_files"] = {"pdf": path}
+            parsed.append(p)
+        except Exception as exc:
+            errors.append({
+                "name": display,
+                "path": path,
+                "error": f"{type(exc).__name__}: 无法解析该 PDF（可能损坏、加密或不是 PDF）",
+            })
+    return parsed, errors
 
 
 def _all_refs(result: dict) -> list[dict]:
@@ -67,7 +96,8 @@ def _all_refs(result: dict) -> list[dict]:
     return out
 
 
-def _events(case: str, note: str, run_id: str):
+def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = None,
+            upload_id: str | None = None, file_names: list[str] | None = None):
     t0 = time.time()
     last = t0
 
@@ -80,8 +110,24 @@ def _events(case: str, note: str, run_id: str):
         return ev
 
     yield stage(1, "parse", "running")
-    parsed = _parse_inputs(None)
+    parsed, parse_errors = _parse_inputs(doc_paths, upload_id, file_names)
     yield stage(1, "parse", "done")
+
+    if upload_id:
+        yield ("notice", {
+            "level": "info",
+            "message": f"已接收 {len(doc_paths or [])} 份文件，解析成功 {len(parsed)} 份；字段缺失项将标为待补证。",
+        })
+    for err in parse_errors:
+        yield ("notice", {
+            "level": "warn",
+            "message": f"解析失败，已跳过：{err.get('name') or Path(err.get('path', '')).name}（{err['error']}）",
+        })
+    if not parsed:
+        yield ("notice", {"level": "error", "message": "没有可解析的文件，未生成结果。"})
+        yield ("done", {"run_id": run_id, "elapsed_ms": max(1, int((time.time() - t0) * 1000)),
+                        "mode": "live", "case": case, "results": []})
+        return
 
     yield stage(2, "rules", "running")
     results = evaluate_all(parsed)
@@ -137,17 +183,24 @@ def _events(case: str, note: str, run_id: str):
     })
 
 
-def run_events(case: str = "t003", note: str = ""):
+def run_events(case: str = "t003", note: str = "", doc_paths: list[str] | None = None,
+               upload_id: str | None = None, file_names: list[str] | None = None):
     run_id = "r-" + uuid.uuid4().hex[:8]
-    yield from _events(case, note, run_id)
+    yield from _events(case, note, run_id, doc_paths, upload_id, file_names)
 
 
 def iter_run(doc_paths=None, options: dict | None = None, run_id: str | None = None):
-    """main.py 当前调用签名：iter_run(None, body, run_id)。"""
+    """main.py 当前调用签名：iter_run(doc_paths, body, run_id)。
+
+    只信服务端传入的 doc_paths；不再从 options 读 doc_paths（防止调用方用 JSON 指定服务器文件）。
+    """
     options = options or {}
     case = str(options.get("case", "t003"))
     note = str(options.get("note", ""))
-    yield from _events(case, note, run_id or ("r-" + uuid.uuid4().hex[:8]))
+    upload = options.get("upload") or {}
+    upload_id = options.get("upload_id") or upload.get("upload_id")
+    file_names = options.get("file_names") or upload.get("file_names")
+    yield from _events(case, note, run_id or ("r-" + uuid.uuid4().hex[:8]), doc_paths, upload_id, file_names)
 
 
 def run(case: str = "t003", note: str = "") -> dict:
