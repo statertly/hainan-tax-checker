@@ -1,0 +1,295 @@
+"""CodeLand 赛道二 · T003 主应用（海南 15% 企业所得税自查）
+
+启动：
+    cd entry
+    ../prep/venv-check/Scripts/python.exe -m uvicorn app.main:app --port 8000
+
+边界：
+    · 本文件只做壳与接口接线；业务规则在 app/pipeline.py（H1 写）。
+    · 壳与样式：app/web/shell.html、app/static/styles.css（AG1 写）。
+    · 适配层：app/static/adapter.js（H2 写）。
+    · pipeline 不可用时**不静默降级**：所有事件带 mode=mock 并先发 notice。
+"""
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Iterator
+
+import pymupdf
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+BASE = Path(__file__).resolve().parent          # .../entry/app
+ROOT = BASE.parent                              # .../entry
+SAMPLES = ROOT.parent / "assets" / "samples"    # .../codeland-20261204/assets/samples
+T003_ARCHIVES = ROOT / "samples" / "t003" / "archives"
+ARTIFACTS = ROOT / "artifacts"
+
+STATIC_DOCS = {
+    "mixed": SAMPLES / "synthetic" / "mixed_report.pdf",
+    "paper": SAMPLES / "codex-reviewed" / "plos-vr-paper.pdf",
+    "warn": SAMPLES / "codex-reviewed" / "ca-warn-report.pdf",
+    "usgs": SAMPLES / "codex-reviewed" / "usgs-2026-rare-earths.pdf",
+    "scanned": SAMPLES / "synthetic" / "scanned_contract.pdf",
+}
+
+try:  # H1 的 pipeline（兼容两种接口：iter_run 旧版 / run_events 新版）
+    from app.pipeline import iter_run as _iter_run  # type: ignore
+
+    _run_events = None
+    PIPELINE_STATUS = "ok"
+    PIPELINE_ERROR = ""
+except Exception:
+    try:
+        from app.pipeline import run_events as _run_events  # type: ignore
+
+        _iter_run = None
+        PIPELINE_STATUS = "ok"
+        PIPELINE_ERROR = ""
+    except Exception as exc:  # pragma: no cover - 仅在 pipeline 缺失/损坏时
+        _iter_run = None
+        _run_events = None
+        PIPELINE_STATUS = "unavailable"
+        PIPELINE_ERROR = f"{type(exc).__name__}: {exc}"
+
+app = FastAPI(title="CodeLand T003")
+app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
+
+RUNS: dict[str, dict[str, Any]] = {}
+
+
+def _resolve_doc(doc_id: str) -> Path | None:
+    if doc_id in STATIC_DOCS:
+        p = STATIC_DOCS[doc_id]
+        return p if p.exists() else None
+    # T003 档案：只允许 A/B/C（兼容 t003-A 前缀），不接受任意 glob
+    cid = doc_id.split("-")[-1] if doc_id.lower().startswith("t003-") else doc_id
+    if cid not in {"A", "B", "C"}:
+        return None
+    hits = sorted(T003_ARCHIVES.glob(f"{cid}-*.pdf"))
+    return hits[0] if hits else None
+
+
+def _mock_events() -> Iterator[tuple[str, dict]]:
+    """占位事件流：只在 pipeline 不可用时使用，所有载荷带 mode=mock。"""
+    yield "stage", {"step": 1, "name": "mock", "status": "running", "mode": "mock"}
+    yield "resource", {"id": "mock-A", "type": "company", "page": 1, "confidence": 1.0, "mode": "mock"}
+    yield "artifact", {"id": "mock", "kind": "txt", "bytes": 0, "mode": "mock"}
+    yield "done", {"elapsed_ms": 10, "mode": "mock"}
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(BASE / "web" / "shell.html", media_type="text/html")
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {
+        "ok": True,
+        "pipeline": PIPELINE_STATUS,
+        "pipeline_api": "iter_run" if _iter_run else ("run_events" if _run_events else "none"),
+        "pipeline_error": PIPELINE_ERROR,
+        "docs": {k: v.exists() for k, v in STATIC_DOCS.items()},
+        "t003_archives": sorted(p.name for p in T003_ARCHIVES.glob("*.pdf")),
+    }
+
+
+@app.post("/api/run")
+async def api_run(req: Request) -> dict:
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    run_id = "r-" + uuid.uuid4().hex[:8]
+    RUNS[run_id] = {"input": body, "artifacts": {}, "created": time.time()}
+    return {
+        "run_id": run_id,
+        "snapshot_version": body.get("snapshot_version", "snap_v1"),
+        "mode": "pipeline" if _iter_run else "mock",
+    }
+
+
+@app.get("/api/events/{run_id}")
+def api_events(run_id: str) -> StreamingResponse:
+    rec = RUNS.get(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"unknown run_id: {run_id}")
+    body = rec["input"]
+
+    def gen() -> Iterator[str]:
+        t0 = time.time()
+
+        def pack(name: str, data: dict) -> str:
+            payload = dict(data)
+            payload.setdefault("run_id", run_id)
+            if name == "stage" and "latency" in payload and "latency_ms" not in payload:
+                payload["latency_ms"] = int(float(payload["latency"]) * 1000)
+            if name == "notice":
+                if "text" in payload and "message" not in payload:
+                    payload["message"] = payload["text"]
+                if "message" in payload and "text" not in payload:
+                    payload["text"] = payload["message"]
+            if name == "done":
+                sec = payload.get("elapsed")
+                payload.setdefault("elapsed_ms", int(float(sec) * 1000) if sec else int((time.time() - t0) * 1000))
+            return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        if not _iter_run and not _run_events:
+            yield pack("notice", {
+                "level": "warn",
+                "mode": "mock",
+                "message": f"pipeline 不可用（{PIPELINE_ERROR}），以下为 mock 事件，不是业务结果",
+            })
+            for name, data in _mock_events():
+                if name == "artifact":
+                    continue
+                yield pack(name, data)
+            return
+
+        try:
+            events = (_iter_run(None, body, run_id) if _iter_run
+                      else _run_events(str(body.get("case", "t003")), str(body.get("note", ""))))
+            for name, data in events:
+                if name == "artifact":
+                    path = Path(data.get("path", ""))
+                    kind = str(data.get("kind") or path.suffix.lstrip("."))
+                    rec["artifacts"][kind] = str(path)
+                    rec["artifacts"][path.name] = str(path)
+                    data = {k: v for k, v in data.items() if k != "path"}
+                    data["name"] = path.name
+                    data["url"] = f"/api/artifact/{run_id}/{kind}"
+                yield pack(name, data)
+        except Exception as exc:
+            yield pack("notice", {"level": "error", "message": f"{type(exc).__name__}: {exc}"})
+            yield pack("done", {"error": True, "elapsed_ms": int((time.time() - t0) * 1000)})
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.post("/api/rerun")
+async def api_rerun(req: Request) -> dict:
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    recipe = body.get("recipe") or {}
+    run_id = "r-" + uuid.uuid4().hex[:8]
+    RUNS[run_id] = {
+        "input": {"snapshot_version": recipe.get("snapshot_version"), "recipe": recipe},
+        "artifacts": {},
+        "created": time.time(),
+    }
+    return {"accepted": True, "run_id": run_id, "mode": recipe.get("template", "rerun"), "recipe": recipe}
+
+
+@app.get("/api/artifact/{run_id}/{name}")
+def api_artifact(run_id: str, name: str) -> FileResponse:
+    rec = RUNS.get(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"unknown run_id: {run_id}")
+    stored = rec["artifacts"].get(name)
+    if not stored:
+        raise HTTPException(status_code=404, detail=f"unknown artifact: {name}")
+    path = Path(stored).resolve()
+    base = ARTIFACTS.resolve()
+    if base not in path.parents or not path.exists():
+        raise HTTPException(status_code=404, detail="artifact not found")
+    media = {
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media, filename=path.name)
+
+
+@app.get("/api/download/{run_id}/{kind}")
+def api_download(run_id: str, kind: str) -> FileResponse:
+    """按 pipeline 自己的 run_id 取产物（pipeline 事件里的 download 字段指向这里）。"""
+    base = (ARTIFACTS / run_id).resolve()
+    if ARTIFACTS.resolve() not in base.parents or not base.exists():
+        raise HTTPException(status_code=404, detail="artifact not found")
+    ext = {"xlsx": ".xlsx", "docx": ".docx"}.get(kind.lower())
+    if not ext:
+        raise HTTPException(status_code=404, detail=f"unknown artifact kind: {kind}")
+    hits = sorted(base.glob(f"*{ext}"))
+    if not hits:
+        raise HTTPException(status_code=404, detail=f"artifact not found: {kind}")
+    path = hits[0]
+    media = {
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media, filename=path.name)
+
+
+@app.get("/api/source")
+def api_source(
+    doc_id: str = Query(...),
+    page: int = Query(..., ge=1),
+    bbox: str = Query(...),
+    space: str = Query("pdf_pt"),
+    dpi: int | None = Query(None, ge=72, le=300),
+):
+    path = _resolve_doc(doc_id)
+    if not path:
+        raise HTTPException(status_code=404, detail=f"unknown doc_id: {doc_id}")
+    if space not in ("pdf_pt", "img_px"):
+        raise HTTPException(status_code=400, detail=f"space must be pdf_pt or img_px, got {space}")
+    if space == "img_px" and dpi is None:
+        raise HTTPException(status_code=400, detail="img_px requires explicit dpi")
+    if dpi is None:
+        dpi = 144
+    try:
+        x0, y0, x1, y1 = (float(v) for v in bbox.split(","))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="bbox must be x0,y0,x1,y1")
+
+    if space == "img_px":
+        k = 72.0 / dpi
+        x0, y0, x1, y1 = x0 * k, y0 * k, x1 * k, y1 * k
+
+    doc = pymupdf.open(str(path))
+    try:
+        if page > doc.page_count:
+            raise HTTPException(status_code=400, detail=f"page out of range 1..{doc.page_count}")
+        pg = doc[page - 1]
+        rect = pymupdf.Rect(x0, y0, x1, y1)
+        tol = 0.5
+        outside = (
+            rect.x0 < pg.rect.x0 - tol
+            or rect.y0 < pg.rect.y0 - tol
+            or rect.x1 > pg.rect.x1 + tol
+            or rect.y1 > pg.rect.y1 + tol
+            or rect.x1 <= rect.x0
+            or rect.y1 <= rect.y0
+        )
+        if outside:
+            msg = "bbox outside page raster" if space == "img_px" else "bbox outside page"
+            raise HTTPException(status_code=400, detail=msg)
+        rect = rect & pg.rect
+        pix = pg.get_pixmap(clip=rect, dpi=dpi, alpha=False)
+        png = pix.tobytes("png")
+        w, h = pix.width, pix.height
+    finally:
+        doc.close()
+
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={
+            "X-Doc-Id": doc_id,
+            "X-Page": str(page),
+            "X-Space": space,
+            "X-BBox": bbox,
+            "X-DPI": str(dpi),
+            "X-Px": f"{w}x{h}",
+        },
+    )

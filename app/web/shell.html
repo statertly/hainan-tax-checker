@@ -3,183 +3,44 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>003 · Staged Card-First — 三阶递进路演工作台</title>
-  <style>
-    :root {
-      --bg: #F7F8FA;
-      --surface: #FFFFFF;
-      --border: #E5E7EB;
-      --border-strong: #CBD5E1;
-      --fg: #111827;
-      --fg-muted: #4B5563;
-      --fg-subtle: #6B7280;
-      --accent: #2563EB;
-      --accent-soft: #EFF6FF;
-      --warn: #D97706;
-      --warn-soft: #FFFBEB;
-      --ok: #059669;
-      --ok-soft: #ECFDF5;
-      --font: "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: var(--font);
-      background: var(--bg);
-      color: var(--fg);
-      line-height: 1.5;
-      font-variant-numeric: tabular-nums;
-      padding: 18px 24px 32px;
-    }
-    .container { max-width: 1400px; margin: 0 auto; }
-
-    button {
-      font-family: inherit; cursor: pointer; border: 1px solid var(--border);
-      background: var(--surface); color: var(--fg); border-radius: 8px; padding: 6px 12px; font-size: 13px;
-    }
-    button:hover { background: #F3F4F6; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    button.primary:hover { background: #1D4ED8; }
-
-    /* Hero Launcher */
-    .launcher {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 18px; margin-bottom: 16px;
-      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-    }
-    .launcher-left { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 340px; }
-    .drop-pill {
-      border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent);
-      padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap;
-    }
-    .launcher input {
-      flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px;
-      font-size: 13px; font-family: inherit; background: var(--bg); outline: none;
-    }
-    .preset-pills { display: flex; gap: 6px; align-items: center; }
-    .p-pill { font-size: 12px; padding: 5px 10px; border-radius: 999px; }
-    .p-pill.active { background: #111827; color: #fff; border-color: #111827; }
-
-    /* Compact Progress Ribbon */
-    .ribbon {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 14px; padding: 8px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; font-size: 12px;
-    }
-    .steps-inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .st-tag { padding: 2px 9px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); border: 1px solid #A7F3D0; font-weight: 600; }
-
-    /* 3-Stage Visual Progression */
-    .stages {
-      display: grid;
-      grid-template-columns: 300px 1fr 330px;
-      gap: 16px;
-      align-items: stretch;
-    }
-    .stage-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    .stage-card.main-focus { border-color: #BFDBFE; box-shadow: 0 4px 16px rgba(37,99,235,0.06); }
-    .sc-head {
-      padding: 12px 16px; border-bottom: 1px solid var(--border); background: #FAFAFB;
-      display: flex; align-items: center; justify-content: space-between;
-    }
-    .sc-num {
-      font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft);
-      padding: 2px 8px; border-radius: 999px;
-    }
-    .sc-body { padding: 14px 16px; flex: 1; }
-    .sc-foot { padding: 10px 16px; border-top: 1px solid var(--border); background: #FAFAFB; display: flex; justify-content: space-between; align-items: center; }
-
-    /* Stage 01: Assets */
-    .stat-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
-    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
-    .stat-box b { font-size: 18px; display: block; }
-    .stat-box span { font-size: 11px; color: var(--fg-subtle); }
-    .chk-item {
-      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
-      display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 12.5px;
-    }
-    .chk-item:hover { border-color: var(--accent); }
-    .chk-item input { margin-top: 3px; accent-color: var(--accent); }
-
-    /* Stage 02: Mainline Value & Result */
-    .value-banner {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
-    }
-    .vb { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
-    .vb span { font-size: 11.5px; color: var(--fg-subtle); display: block; }
-    .vb strong { font-size: 17px; }
-    .vb.warn { background: var(--warn-soft); border-color: #FDE68A; }
-    .vb.warn strong { color: var(--warn); }
-
-    .result-block {
-      border: 1px solid var(--border); border-radius: 9px; padding: 14px; margin-bottom: 12px;
-    }
-    .result-block h3 { font-size: 15px; margin-bottom: 8px; }
-    .item-line {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
-    }
-    .item-line:last-child { border-bottom: none; }
-    .tag-warn { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); border: 1px solid #FDE68A; font-weight: 600; }
-    .tag-src { font-size: 11px; padding: 2px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); border: 1px solid #BFDBFE; cursor: pointer; font-weight: 600; }
-
-    /* Source Proof Drawer */
-    .proof-box {
-      border: 1px solid #FDE68A; background: #FFFDF5; border-radius: 8px; padding: 10px 12px; font-size: 12px;
-    }
-    .proof-box code { font-family: var(--mono); font-size: 11px; color: var(--fg-subtle); display: block; margin-bottom: 4px; }
-
-    /* Stage 03: Secondary Preview + DLC */
-    .preview-frame {
-      aspect-ratio: 16 / 9; border: 1px solid var(--border-strong); border-radius: 8px;
-      background: linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%);
-      padding: 14px; display: flex; flex-direction: column; justify-content: space-between; margin-bottom: 10px;
-    }
-    .preview-frame .tag { font-size: 10px; font-weight: 700; color: var(--accent); }
-    .preview-frame h4 { font-size: 14px; line-height: 1.35; }
-    .html-card-mini {
-      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--bg); margin-top: 12px; font-size: 12.5px;
-    }
-
-    .dl-bar { display: flex; gap: 8px; flex-wrap: wrap; }
-  </style>
+  <title>T003 · 海南自贸港 15% 企业所得税自查工作台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="container">
     <header class="launcher">
       <div class="launcher-left">
-        <span class="drop-pill" id="filePill">📎 mixed_report.pdf (6页 · 图表链接)</span>
-        <input id="noteInput" type="text" value="什么都不写也能跑；或填一句：这是工作计划，开会要用" />
+        <span class="drop-pill" id="filePill">📎 T003 企业档案 PDF (3家：A/B/C)</span>
+        <input id="noteInput" type="text" placeholder="可选备注（如：核验 2026 年度自查申报条件）" value="核验三家企业海南 15% 企业所得税适用性与 15%/25% 税额差异" />
         <button class="primary" onclick="runStage()">一键开始</button>
       </div>
-      <div class="preset-pills">
-        <button class="p-pill active" onclick="pickCase('mixed', this)">混合文档</button>
-        <button class="p-pill" onclick="pickCase('paper', this)">论文答辩</button>
-        <button class="p-pill" onclick="pickCase('warn', this)">16页跨页表</button>
+      <div class="preset-pills" id="presetPills">
+        <button class="p-pill active" data-cid="A" onclick="pickCase('A', this)">A · 海风热带（通过）</button>
+        <button class="p-pill" data-cid="B" onclick="pickCase('B', this)">B · 琼北商贸（不通过）</button>
+        <button class="p-pill" data-cid="C" onclick="pickCase('C', this)">C · 椰云数据（待补证）</button>
       </div>
     </header>
 
     <div class="ribbon">
       <div class="steps-inline">
-        <span class="st-tag">1. 文件拆解完成</span>
+        <span class="mode-badge" id="modeBadge">READY · 待运行</span>
+        <span class="st-tag st-accent" id="stageTag1">1. 档案 PDF 解析</span>
         <span>→</span>
-        <span class="st-tag">2. 主线完整成品已交</span>
+        <span class="st-tag st-accent" id="stageTag2">2. 三态规则与税额复算</span>
         <span>→</span>
-        <span class="st-tag" style="background:var(--accent-soft);color:var(--accent);border-color:#BFDBFE;">3. 次线待点播 DLC</span>
-        <span style="color:var(--fg-subtle);" id="sseInfo">SSE: done · 4.1s</span>
+        <span class="st-tag st-accent" id="stageTag3">3. XLSX/DOCX 导出</span>
+        <span class="sse-info" id="sseInfo">等待点击「一键开始」触发真实 SSE</span>
       </div>
-      <button style="padding:3px 9px;font-size:12px;" onclick="toggleTraceModal()">查看底层 step 日志</button>
+      <button class="btn-xs" onclick="toggleTraceModal()">查看底层 step 日志</button>
     </div>
 
-    <div id="traceStrip" style="display:none;margin-bottom:12px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-family:var(--mono);font-size:12px;"></div>
+    <div id="traceStrip" class="trace-strip"></div>
 
     <section class="stages">
       <!-- Stage 01 -->
       <div class="stage-card">
         <div class="sc-head">
-          <strong style="font-size:14px;">拆解资产（可回溯）</strong>
+          <strong>档案字段拆解（可溯源）</strong>
           <span class="sc-num">STAGE 01</span>
         </div>
         <div class="sc-body">
@@ -187,218 +48,507 @@
           <div id="assetCheckList"></div>
         </div>
         <div class="sc-foot">
-          <span style="font-size:12px;color:var(--fg-subtle);">结果不对？勾选重跑</span>
-          <button class="primary" style="padding:5px 11px;font-size:12px;" onclick="rerunStage('asset_subset')">基于选中重跑</button>
+          <span class="foot-hint">当前范围：三家企业整批</span>
+          <button class="primary btn-compact" onclick="rerunStage('batch')">整批重跑</button>
         </div>
       </div>
 
       <!-- Stage 02 (Main Focus) -->
       <div class="stage-card main-focus">
         <div class="sc-head">
-          <strong style="font-size:14px;" id="mainHeading">主线全量成品 · 会议一页简报</strong>
-          <span class="sc-num">STAGE 02 · 主交付</span>
+          <strong id="mainHeading">A · 海风热带精深加工有限公司</strong>
+          <span class="sc-num">STAGE 02 · 三态主交付</span>
         </div>
         <div class="sc-body">
+          <div class="scope-banner" id="scopeBanner">
+            自查范围：假定为海南注册、无岛外分支的居民企业、实行查账征收；档案未载明企业类型/征收方式，结论仅按已提供材料自查，不构成税务意见。
+          </div>
+
           <div class="value-banner">
-            <div class="vb"><span>提取数据 / 条目</span><strong id="vCount">11 项</strong></div>
-            <div class="vb"><span>人工整理耗时对比（示例占位）</span><strong>40m → 4.1s</strong></div>
-            <div class="vb warn"><span>待人工核对项</span><strong id="vWarn">2 项标黄</strong></div>
+            <div class="vb" id="verdictCard"><span>自查三态结论</span><strong id="vCount">待运行</strong></div>
+            <div class="vb" id="taxCard"><span>15% vs 25% 税额对比</span><strong id="vTax">—</strong></div>
+            <div class="vb warn" id="warnCard"><span>待补证 / 风险项</span><strong id="vWarn">—</strong></div>
+          </div>
+
+          <div class="tax-calc-bar">
+            <div class="tax-input-group">
+              <label for="taxIncomeInput"><strong>试算应纳税所得额(元)：</strong></label>
+              <input id="taxIncomeInput" type="number" min="0" step="10000" value="2000000" oninput="recalcTax()" />
+            </div>
+            <div class="tax-calc-numbers" id="taxCalcSummary">
+              15%: <b>¥300,000</b> · 25%: <b>¥500,000</b> · 差额: <b>¥200,000</b>
+            </div>
           </div>
 
           <div class="result-block">
-            <h3 id="blockTitle">核心结论与可核对明细</h3>
+            <h3 id="blockTitle">8 项核心条件逐条核查</h3>
             <div id="mainRows"></div>
           </div>
 
           <div class="proof-box" id="proofBox">
-            <code id="proofApi">GET /api/source?doc_id=mixed&amp;page=3&amp;bbox=68,240,510,360</code>
-            <div id="proofText">点击上方任意「P.N 溯源」即可在此处高亮核对原 PDF 切片（无需跳出页面）。</div>
+            <code id="proofApi">GET /api/source?doc_id=A&amp;page=1&amp;bbox=...</code>
+            <div id="proofText">点击上方任意「P.N 溯源」或左侧档案字段，即可在此处真实裁取对应企业 PDF 原文切片。</div>
+            <div class="source-preview">
+              <img id="sourceImg" class="source-img" alt="原文切片" />
+              <div id="sourceMeta" class="source-meta"></div>
+            </div>
           </div>
         </div>
         <div class="sc-foot">
-          <span style="font-size:12px;color:var(--fg-subtle);">0 追问直接下载：</span>
-          <div class="dl-bar" id="mainDownloads"></div>
+          <span class="foot-hint">真实导出下载：</span>
+          <div class="dl-bar" id="mainDownloads">
+            <span class="foot-hint">请先点击右上/左上「一键开始」生成 XLSX / DOCX</span>
+          </div>
         </div>
       </div>
 
       <!-- Stage 03 -->
       <div class="stage-card">
         <div class="sc-head">
-          <strong style="font-size:14px;">次线样板 &amp; 按需 DLC</strong>
-          <span class="sc-num">STAGE 03 · 选配</span>
+          <strong>三家公司对比 &amp; 政策依据</strong>
+          <span class="sc-num">STAGE 03 · 复核</span>
         </div>
         <div class="sc-body">
-          <p style="font-size:12px;color:var(--fg-muted);margin-bottom:10px;">
-            用<strong>看得见的第 1 页样板</strong>代替文字追问：需要才点下方扩展，不需要即结束。
+          <p class="stage-desc">
+            三家虚构档案同步完成解析，点击任意公司卡片切换 Stage 02 核验明细与同公司原件裁图。
           </p>
-          <div class="preview-frame">
-            <div>
-              <div class="tag">PPTX 首页样板 (L0 预览)</div>
-              <h4 id="pptTitle">2026Q4 混合业务汇报演示文稿</h4>
-            </div>
-            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--fg-muted);">
-              <span>预计共 7 页</span><span>Noto Sans SC 排版校验</span>
-            </div>
+          <div id="companyMatrix"></div>
+
+          <div class="policy-box">
+            <strong>政策依据（有效期至 2027-12-31）</strong>
+            <ul id="policyList">
+              <li>财税〔2020〕31号：海南自贸港企业所得税 15% 政策</li>
+              <li>财税〔2025〕3号：15% 优惠政策延续至 2027-12-31</li>
+              <li>海南省税务局等 2021 年第 1 号公告：实质性运营口径</li>
+              <li>海南省 2025 年第 3 号公告：实质性运营口径延续</li>
+            </ul>
           </div>
-          <button class="primary" style="width:100%;" id="btnDlcPpt" onclick="runDlc()">打 DLC：补全生成 7 页完整 PPT</button>
 
           <div class="html-card-mini">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <strong>一句话重排结果页</strong>
-              <span style="font-size:11px;color:var(--fg-subtle);">不重拆文件</span>
+            <div class="card-mini-head">
+              <strong>视图重排 / 口径重跑</strong>
+              <span class="card-mini-sub">不改原文件</span>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
-              <button style="padding:3px 8px;font-size:11.5px;" onclick="rerunStage('by_dept')">按部门分组</button>
-              <button style="padding:3px 8px;font-size:11.5px;" onclick="rerunStage('drop_amount')">去掉金额列</button>
-              <button style="padding:3px 8px;font-size:11.5px;" onclick="rerunStage('html_brief')">导出单页 HTML</button>
+            <div class="card-mini-actions">
+              <button class="btn-chip" onclick="filterMode('all')">全部 8 项</button>
+              <button class="btn-chip" onclick="filterMode('issues')">只看异常/待补证</button>
+              <button class="btn-chip" onclick="rerunStage('batch')">整批重跑</button>
             </div>
           </div>
         </div>
         <div class="sc-foot">
-          <span style="font-size:12px;color:var(--fg-subtle);" id="dlcStateText">状态：仅首屏预览</span>
+          <span class="foot-hint" id="dlcStateText">状态：等待运行</span>
         </div>
       </div>
     </section>
   </div>
 
+  <script src="/static/adapter.js"></script>
   <script>
-    const CASES = {
-      mixed: {
-        file: "📎 mixed_report.pdf (6页 · 图表链接)",
-        mainHeading: "主线全量成品 · 会议工作汇报简报",
-        pptTitle: "Q4 混合项目汇报演示文稿",
-        stats: [["2", "数据表"], ["1", "原图"], ["2", "外链"], ["6", "正文段"]],
-        assets: [
-          { id: "a1", label: "经费明细表 (P.3)", page: 3, bbox: [68, 240, 510, 360], text: "硬件采购 ¥12.4 万，云算力预算待定（标黄）。" },
-          { id: "a2", label: "系统流程图 (P.4)", page: 4, bbox: [90, 120, 480, 380], text: "拆解 → 对齐 → 导出三段式结构原图。" },
-          { id: "a3", label: "附件外链 2 条 (P.5)", page: 5, bbox: [80, 500, 450, 550], text: "外部接口文档链接（按需再抓）。" }
-        ],
-        rows: [
-          { title: "硬件采购预算 ¥12.4 万", warn: false, excerpt: "第三页表格第 2 行：硬件与外设采购合计 ¥12.4 万。", source_refs: [{ doc_id: "mixed", page: 3, bbox: [68, 240, 510, 360], space: "pdf_pt" }] },
-          { title: "云算力弹性预算（待确认）", warn: true, excerpt: "原文标明“视调用量待定”，需人工确认上限。", source_refs: [{ doc_id: "mixed", page: 3, bbox: [68, 360, 510, 410], space: "pdf_pt" }] },
-          { title: "项目验收时间节点：12/06", warn: false, excerpt: "第二页正文：12 月 6 日 12:00 前提交交付。", source_refs: [{ doc_id: "mixed", page: 2, bbox: [70, 180, 490, 230], space: "pdf_pt" }] }
-        ],
-        downloads: ["Word 纪要 (.docx)", "明细台账 (.xlsx)"],
-        steps: [
-          { step: 1, tool: "pymupdf.fingerprint", args: { pages: 6 }, result: "text_layer=6", status: "ok", latency: 120 },
-          { step: 2, tool: "pdfplumber.tables", args: { pages: [3] }, result: "tables=2", status: "ok", latency: 940 },
-          { step: 3, tool: "llm.align_json", args: { schema: "mixed" }, result: "pending=2", status: "ok", latency: 2150 },
-          { step: 4, tool: "render.docx_xlsx_thumb", args: { preview: 1 }, result: "ok", status: "ok", latency: 890 }
-        ]
+    const DEFAULT_COMPANIES = {
+      A: {
+        company_id: "A",
+        name: "海风热带精深加工有限公司",
+        verdict: "pending",
+        verdict_label: "待运行真实规则引擎（预置：通过 15%）",
+        checks: [],
+        tax: { taxable_income: 2000000, t15: 300000, t25: 500000, delta: 200000, applied_rate: 0.15, provisional: false },
+        missing_evidence: [],
+        source_refs: []
       },
-      paper: {
-        file: "📎 PLOS_ONE_e0184682.pdf (论文 + 视频链)",
-        mainHeading: "主线全量成品 · 结课答辩讲稿与指标表",
-        pptTitle: "e0184682 论文结课答辩 PPT",
-        stats: [["1", "Table 1"], ["4", "实验图"], ["2", "视频/代码链"], ["6", "论文章节"]],
-        assets: [
-          { id: "p1", label: "Table 1 实验结果表 (P.13)", page: 13, bbox: [60, 150, 530, 420], text: "原文实证主表（未做外部参考文献二次核验）。" },
-          { id: "p2", label: "补充视频 Video S1 (P.16)", page: 16, bbox: [70, 600, 480, 630], text: "Demo 视频链接，建议嵌入答辩第 5 页。" }
-        ],
-        rows: [
-          { title: "Table 1 核心指标对照（P.13）", warn: false, excerpt: "来源：输入 PDF 原文 P.13（未外部复核引文）。", source_refs: [{ doc_id: "paper", page: 13, bbox: [60, 150, 530, 420], space: "pdf_pt" }] },
-          { title: "附带视频链接（按需提取字幕 DLC）", warn: true, excerpt: "默认未下载大视频，建议点播字幕注入讲稿。", source_refs: [{ doc_id: "paper", page: 16, bbox: [70, 600, 480, 630], space: "pdf_pt" }] }
-        ],
-        downloads: ["答辩讲稿 (.docx)", "指标表 (.xlsx)"],
-        steps: [
-          { step: 1, tool: "pymupdf.triage", args: { pages: 18 }, result: "text_layer=18", status: "ok", latency: 180 },
-          { step: 2, tool: "pdfplumber.table1", args: { page: 13 }, result: "rows=12", status: "ok", latency: 860 },
-          { step: 3, tool: "llm.defense_outline", args: { verify_refs: false }, result: "sections=5", status: "ok", latency: 2050 },
-          { step: 4, tool: "render.docx_thumb", args: { preview: 1 }, result: "ok", status: "ok", latency: 680 }
-        ]
+      B: {
+        company_id: "B",
+        name: "琼北商贸结算有限公司",
+        verdict: "pending",
+        verdict_label: "待运行真实规则引擎（预置：不通过 25%）",
+        checks: [],
+        tax: { taxable_income: 1000000, t15: 150000, t25: 250000, delta: 100000, applied_rate: 0.25, provisional: false },
+        missing_evidence: [],
+        source_refs: []
       },
-      warn: {
-        file: "📎 ca-warn-report.pdf (16页跨页表)",
-        mainHeading: "主线全量成品 · 跨页清洗汇总台账",
-        pptTitle: "CA WARN 跨页数据分析汇报",
-        stats: [["16", "跨页续表"], ["0", "图片"], ["0", "链接"], ["2", "规则日志"]],
-        assets: [
-          { id: "w1", label: "P.1 主表头与前 14 行", page: 1, bbox: [45, 110, 550, 700], text: "Maxim Integrated Product | 150 | 日期空格已清洗" },
-          { id: "w2", label: "P.2–16 rects 续表聚类", page: 2, bbox: [45, 95, 550, 690], text: "无闭合外框页使用 rects 垂直对齐合表" }
-        ],
-        rows: [
-          { title: "16 页连续 7 列表格自动合并", warn: false, excerpt: "规则清洗 '0 3 / 2 5 / 2 0 16' → '03/25/2016'。", source_refs: [{ doc_id: "warn", page: 1, bbox: [45, 110, 550, 700], space: "pdf_pt" }] },
-          { title: "第 1–2 页跨页边界合并行", warn: true, excerpt: "跨 P.1 末行与 P.2 首行 rects 聚类合表。", source_refs: [{ doc_id: "warn", page: 1, bbox: [45, 700, 550, 745], space: "pdf_pt" }, { doc_id: "warn", page: 2, bbox: [45, 95, 550, 140], space: "pdf_pt" }] }
-        ],
-        downloads: ["清洗汇总 (.xlsx)", "异常摘要 (.docx)"],
-        steps: [
-          { step: 1, tool: "pymupdf.triage", args: { pages: 16 }, result: "text_layer=16", status: "ok", latency: 140 },
-          { step: 2, tool: "pdfplumber.cluster_rects", args: { pages: "1-16" }, result: "rows=224", status: "ok", latency: 1650 },
-          { step: 3, tool: "script.clean_dates", args: { fixed: 224 }, result: "merged=1", status: "ok", latency: 310 },
-          { step: 4, tool: "openpyxl.formulas", args: { sheets: 2 }, result: "ok", status: "ok", latency: 490 }
-        ]
+      C: {
+        company_id: "C",
+        name: "椰云跨境数据服务有限公司",
+        verdict: "pending",
+        verdict_label: "待运行真实规则引擎（预置：待补证）",
+        checks: [],
+        tax: { taxable_income: 1000000, t15: 150000, t25: 250000, delta: 100000, applied_rate: 0.25, provisional: true },
+        missing_evidence: ["人员 183 天 / 海南银行发薪流水"],
+        source_refs: []
       }
     };
 
-    let curCase = "mixed";
-    let curRunId = "run_s01";
+    function escHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function handleRefEl(el) {
+      if (!el || !el.dataset.refs) return;
+      try {
+        showProofRefs(JSON.parse(el.dataset.refs), el.dataset.detail || "");
+      } catch (_) {}
+    }
+
+    const STATUS_CN = { pass: "通过", fail: "不通过", missing: "待补证", pending: "待补证" };
+    const FIELD_HINTS = {
+      REG: "工商登记·注册地",
+      CATALOG: "收入构成·目录与60%占比",
+      PRODUCTION: "场所与资产·实质经营",
+      PERSONNEL: "人员与社保·183天与发薪",
+      ACCOUNTS: "账务与银行·基本户与结算户",
+      ASSETS: "场所与资产·主要财产",
+      NEGATIVE: "负面清单·辅助职能排查",
+      ADDRESS: "工商登记·地址一致性"
+    };
+
+    let resultsById = JSON.parse(JSON.stringify(DEFAULT_COMPANIES));
+    let curCase = "A";
+    let curRunId = "";
     let snapshotVersion = "snap_v1";
+    let rowFilter = "all";
+    let liveTrace = [];
+    let liveArtifacts = [];
+    let policyRefs = [];
+    let isMockMode = (window.CL && window.CL.MODE === "mock");
+
+    function fmtMoney(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+      return "¥" + Number(v).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+    }
+
+    function setStageTag(id, text, stateClass) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.className = "st-tag" + (stateClass ? " " + stateClass : "");
+    }
+
+    function setModeBadge(mode) {
+      const el = document.getElementById("modeBadge");
+      if (!el) return;
+      isMockMode = mode === "mock";
+      if (mode === "mock") {
+        el.textContent = "MOCK · 非真实结果";
+        el.className = "mode-badge is-mock";
+      } else if (mode === "live" || mode === "pipeline") {
+        el.textContent = "LIVE · T003 规则引擎";
+        el.className = "mode-badge is-live";
+      } else {
+        el.textContent = "READY · 待运行";
+        el.className = "mode-badge";
+      }
+    }
+
+    function renderLiveTrace() {
+      const el = document.getElementById("traceStrip");
+      if (!el) return;
+      el.innerHTML = liveTrace.length ? liveTrace.join(" &nbsp;|&nbsp; ") : "<span>尚无实时事件，点击「一键开始」查看 SSE 日志</span>";
+    }
+
+    function recalcTax() {
+      const c = resultsById[curCase] || DEFAULT_COMPANIES.A;
+      const inp = document.getElementById("taxIncomeInput");
+      const raw = inp ? Number(inp.value) : 0;
+      const y = Number.isFinite(raw) && raw >= 0 ? raw : 0;
+      const t15 = Math.round(y * 15) / 100;
+      const t25 = Math.round(y * 25) / 100;
+      const delta = Math.round((t25 - t15) * 100) / 100;
+      const applied = c.verdict === "pass" ? "按 15% 自评" : (c.verdict === "fail" ? "按 25% 计税" : "暂按 25% 提示风险");
+      document.getElementById("taxCalcSummary").innerHTML =
+        `15%: <b>${fmtMoney(t15)}</b> · 25%: <b>${fmtMoney(t25)}</b> · 差额: <b>${fmtMoney(delta)}</b>（${applied}）`;
+    }
+
+    function renderDownloads() {
+      const bar = document.getElementById("mainDownloads");
+      if (!bar) return;
+      if (!liveArtifacts.length) {
+        bar.innerHTML = '<span class="foot-hint">点击「一键开始」后生成可下载 XLSX / DOCX</span>';
+        return;
+      }
+      bar.innerHTML = liveArtifacts.map(a => {
+        const href = a.url || a.download || "#";
+        const kb = a.bytes ? ` (${(a.bytes / 1024).toFixed(1)} KB)` : "";
+        const label = a.name || (a.kind ? a.kind.toUpperCase() : "下载产物");
+        return `<a class="btn-dl primary" href="${href}" download="${a.name || ""}">⬇ ${label}${kb}</a>`;
+      }).join("");
+    }
+
+    function renderCompanyMatrix() {
+      const box = document.getElementById("companyMatrix");
+      if (!box) return;
+      box.innerHTML = ["A", "B", "C"].map(id => {
+        const c = resultsById[id] || DEFAULT_COMPANIES[id];
+        const v = c.verdict || "pending";
+        const tax = c.tax || {};
+        const taxText = tax.t15 !== undefined ? `15% ${fmtMoney(tax.t15)} / 25% ${fmtMoney(tax.t25)}` : "待测算";
+        return `
+          <div class="company-card ${id === curCase ? "active" : ""}" onclick="pickCase('${id}')">
+            <div class="company-card-top">
+              <strong>${id} · ${c.name}</strong>
+              <span class="badge badge-${v}">${STATUS_CN[v] || v}</span>
+            </div>
+            <div class="company-card-sub">${c.verdict_label || ""} · ${taxText}</div>
+          </div>
+        `;
+      }).join("");
+    }
 
     function renderCase() {
-      const c = CASES[curCase];
-      document.getElementById("filePill").textContent = c.file;
-      document.getElementById("mainHeading").textContent = c.mainHeading;
-      document.getElementById("pptTitle").textContent = c.pptTitle;
-      document.getElementById("statGrid").innerHTML = c.stats.map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
-      document.getElementById("assetCheckList").innerHTML = c.assets.map(a => {
-        const refs = [{ doc_id: curCase, page: a.page, bbox: a.bbox, space: "pdf_pt" }];
-        return `
-        <div class="chk-item" data-refs='${JSON.stringify(refs)}' onclick="showProofRefs(JSON.parse(this.dataset.refs), '${a.text}')">
-          <input type="checkbox" checked data-rid="${a.id}" onclick="event.stopPropagation()" />
-          <div><strong>${a.label}</strong><div style="font-size:11.5px;color:var(--fg-subtle);margin-top:2px;">${a.text}</div></div>
-        </div>
-      `;
-      }).join("");
-      document.getElementById("mainRows").innerHTML = c.rows.map(r => `
-        <div class="item-line">
-          <div>
-            <strong>${r.title}</strong>
-            ${r.warn ? '<span class="tag-warn" style="margin-left:6px;">待确认</span>' : ''}
-          </div>
-          <span class="tag-src" data-refs='${JSON.stringify(r.source_refs)}' onclick="showProofRefs(JSON.parse(this.dataset.refs), '${r.excerpt}')">${r.source_refs.map(x => 'P.' + x.page).join('+')} 溯源</span>
-        </div>
-      `).join("");
-      document.getElementById("mainDownloads").innerHTML = c.downloads.map(d => `<button onclick="alert('下载 ${d}')">⬇ ${d}</button>`).join("");
-      document.getElementById("traceStrip").innerHTML = c.steps.map(s => `<span>#${s.step} ${s.tool} (${s.latency}ms, ${s.status}, ${s.result})</span>`).join(" &nbsp;|&nbsp; ");
-      document.getElementById("btnDlcPpt").textContent = "打 DLC：补全生成 7 页完整 PPT";
-      document.getElementById("dlcStateText").textContent = "状态：仅首屏预览";
+      const c = resultsById[curCase] || DEFAULT_COMPANIES[curCase];
+      const checks = c.checks || [];
+      const passCnt = checks.filter(x => x.status === "pass").length;
+      const failCnt = checks.filter(x => x.status === "fail").length;
+      const missCnt = checks.filter(x => x.status === "missing").length;
+
+      document.getElementById("mainHeading").textContent = `${c.company_id || curCase} · ${c.name}`;
+      document.getElementById("filePill").textContent = `📎 ${curCase}-${c.name}.pdf`;
+
+      const vCard = document.getElementById("verdictCard");
+      vCard.className = "vb " + (c.verdict === "pass" ? "pass" : (c.verdict === "fail" ? "fail" : "pending"));
+      document.getElementById("vCount").textContent = c.verdict_label || "待运行";
+
+      const tax = c.tax || {};
+      document.getElementById("vTax").textContent =
+        tax.t15 !== undefined ? `${fmtMoney(tax.t15)} vs ${fmtMoney(tax.t25)}` : "—";
+      const missList = c.missing_evidence || c.missing || [];
+      document.getElementById("vWarn").textContent =
+        missList.length ? `${missList.length} 项待补证` : (failCnt ? `${failCnt} 项不通过` : "0 项缺失");
+
+      const inp = document.getElementById("taxIncomeInput");
+      if (inp && tax.taxable_income !== undefined) {
+        inp.value = tax.taxable_income;
+      }
+      recalcTax();
+
+      document.getElementById("statGrid").innerHTML = [
+        [String(checks.length || 8), "政策核查项"],
+        [String(passCnt), "已通过项"],
+        [String(failCnt), "一票否决项"],
+        [String(missCnt || missList.length), "待补证项"]
+      ].map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
+
+      if (checks.length) {
+        document.getElementById("assetCheckList").innerHTML = checks.map(ch => {
+          const refs = ch.evidence_refs || [];
+          const hasRefs = refs.length > 0;
+          const st = ch.status || "missing";
+          const refsAttr = hasRefs
+            ? `data-refs="${escHtml(JSON.stringify(refs))}" data-detail="${escHtml(ch.detail || "")}" onclick="handleRefEl(this)"`
+            : "";
+          return `
+            <div class="chk-item" ${refsAttr}>
+              <span class="badge badge-${escHtml(st)}" style="margin-left:0;">${escHtml(STATUS_CN[st] || st)}</span>
+              <div>
+                <strong>${escHtml(ch.id)} · ${escHtml(FIELD_HINTS[ch.id] || ch.label)}</strong>
+                <div class="chk-sub">${hasRefs ? `含原文坐标 ${refs.length} 处（点击裁图）` : "档案未见直接条目 / 综合判定"}</div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      } else {
+        document.getElementById("assetCheckList").innerHTML =
+          '<div class="chk-sub">点击「一键开始」后将从真实 PDF 解析出每条字段的 <code>bbox</code> 坐标并挂在这里。</div>';
+      }
+
+      const shownChecks = rowFilter === "issues"
+        ? checks.filter(ch => ch.status !== "pass")
+        : checks;
+      if (shownChecks.length) {
+        document.getElementById("mainRows").innerHTML = shownChecks.map(ch => {
+          const refs = ch.evidence_refs || [];
+          const st = ch.status || "missing";
+          const btn = refs.length
+            ? `<span class="tag-src" data-refs="${escHtml(JSON.stringify(refs))}" data-detail="${escHtml(ch.detail || "")}" onclick="handleRefEl(this)">${refs.map(x => "P." + x.page).join("+")} 溯源</span>`
+            : `<span class="tag-src-none">${st === "missing" ? "待补证据" : "综合项"}</span>`;
+          return `
+            <div class="item-line">
+              <div>
+                <strong>${escHtml(ch.label)}</strong>
+                <span class="badge badge-${escHtml(st)}">${escHtml(STATUS_CN[st] || st)}</span>
+                <div class="item-detail">${escHtml(ch.detail || "")}</div>
+              </div>
+              ${btn}
+            </div>
+          `;
+        }).join("");
+      } else {
+        document.getElementById("mainRows").innerHTML =
+          '<div class="item-detail" style="padding:10px 0;">' +
+          (checks.length ? "当前筛选无异常或待补证项。" : "尚未运行规则引擎，请点击上方「一键开始」触发真实 PDF 解析与三态规则判定。") +
+          "</div>";
+      }
+
+      if (policyRefs.length) {
+        document.getElementById("policyList").innerHTML = policyRefs.map(p => `<li>${p}</li>`).join("");
+      }
+
+      document.querySelectorAll("#presetPills .p-pill").forEach(b => {
+        b.classList.toggle("active", b.dataset.cid === curCase);
+      });
+      renderCompanyMatrix();
+      renderDownloads();
     }
 
     function pickCase(k, btn) {
       curCase = k;
-      document.querySelectorAll(".p-pill").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      const img = document.getElementById("sourceImg");
+      const meta = document.getElementById("sourceMeta");
+      const api = document.getElementById("proofApi");
+      const txt = document.getElementById("proofText");
+      if (img) { img.style.display = "none"; img.removeAttribute("src"); }
+      if (meta) { meta.textContent = ""; meta.classList.remove("is-error"); }
+      if (api) api.textContent = `GET /api/source?doc_id=${k}&page=1&bbox=...`;
+      if (txt) txt.textContent = `已切换至 ${k} 公司，点击上方任意「P.N 溯源」或左侧字段查看该企业原文切片。`;
+      renderCase();
+    }
+
+    function filterMode(m) {
+      rowFilter = m;
       renderCase();
     }
 
     function showProofRefs(source_refs, txt) {
-      document.getElementById("proofApi").textContent = source_refs.map(r => `GET /api/source?doc_id=${r.doc_id}&page=${r.page}&bbox=${r.bbox.join(",")}`).join(" | ");
-      document.getElementById("proofText").textContent = `source_refs (${source_refs.length}段, ${source_refs[0].space})：${txt}`;
+      if (!source_refs || !source_refs.length) return;
+      document.getElementById("proofApi").textContent = source_refs.map(r => {
+        const sp = r.space || "pdf_pt";
+        const dpi = r.dpi ? `&dpi=${r.dpi}` : "";
+        return `GET /api/source?doc_id=${r.doc_id}&page=${r.page}&bbox=${r.bbox.join(",")}&space=${sp}${dpi}`;
+      }).join(" | ");
+      document.getElementById("proofText").textContent = `原文溯源 (${source_refs.length} 处, ${source_refs[0].space || "pdf_pt"})：${txt}`;
+      CL.showSource(source_refs, txt);
     }
 
     function toggleTraceModal() {
-      const el = document.getElementById("traceStrip");
-      el.style.display = el.style.display === "none" ? "block" : "none";
+      document.getElementById("traceStrip").classList.toggle("open");
     }
 
     function runStage() {
-      document.getElementById("sseInfo").textContent = "POST /api/run → SSE running stage/resource/step/artifact/notice/done...";
-      setTimeout(() => {
-        curRunId = "run_" + Math.random().toString(16).slice(2, 7);
-        document.getElementById("sseInfo").textContent = `POST /api/run → GET /api/events/${curRunId} → done · 3.9s`;
-      }, 450);
+      liveTrace = [];
+      liveArtifacts = [];
+      renderLiveTrace();
+      renderDownloads();
+      setModeBadge(isMockMode ? "mock" : "live");
+      setStageTag("stageTag1", "1. 档案解析中…", "st-running");
+      setStageTag("stageTag2", "2. 等待规则判定", "st-accent");
+      setStageTag("stageTag3", "3. 等待导出", "st-accent");
+      document.getElementById("dlcStateText").textContent = "状态：运行中…";
+      const note = (document.getElementById("noteInput") || {}).value || "";
+      CL.start({ case: curCase, note: note, snapshot_version: snapshotVersion });
     }
 
     function rerunStage(tpl) {
-      const resource_ids = Array.from(document.querySelectorAll('#assetCheckList input:checked')).map(x => x.dataset.rid);
-      const payload = { run_id: curRunId, recipe: { snapshot_version: snapshotVersion, resource_ids, template: tpl, options: {} } };
-      document.getElementById("sseInfo").textContent = `POST /api/rerun (${payload.recipe.resource_ids.length}项, ${tpl}) → 完成`;
+      liveTrace = [];
+      liveArtifacts = [];
+      renderLiveTrace();
+      renderDownloads();
+      setStageTag("stageTag1", "1. 整批重解析…", "st-running");
+      setStageTag("stageTag2", "2. 等待规则判定", "st-accent");
+      setStageTag("stageTag3", "3. 等待导出", "st-accent");
+      document.getElementById("dlcStateText").textContent = "状态：整批重跑中…";
+      CL.rerun({ run_id: curRunId, recipe: { snapshot_version: snapshotVersion, resource_ids: ["A", "B", "C"], scope: "batch", template: tpl, options: {} } });
     }
 
-    function runDlc() {
-      document.getElementById("btnDlcPpt").textContent = "✓ 7 页 .pptx 已补齐（点击下载）";
-      document.getElementById("dlcStateText").textContent = "状态：DLC full 已生成";
-      rerunStage("pptx_full_dlc");
+    function applyCompanyResult(r) {
+      if (!r) return;
+      const cid = r.company_id || r.id;
+      if (!cid) return;
+      const prev = resultsById[cid] || {};
+      resultsById[cid] = {
+        ...prev,
+        ...r,
+        company_id: cid,
+        name: r.name || r.title || prev.name || cid
+      };
+      if (Array.isArray(r.policy_refs) && r.policy_refs.length) {
+        policyRefs = r.policy_refs;
+      }
+      renderCase();
+    }
+
+    document.addEventListener("cl:stage", (ev) => {
+      const d = ev.detail || {};
+      if (d.mode === "mock") setModeBadge("mock");
+      liveTrace.push(`<span>#${d.step || "?"} ${d.name || "stage"} (${d.status || "ok"}, ${d.latency_ms || 0}ms)</span>`);
+      renderLiveTrace();
+      if (d.name === "parse" && d.status === "done") {
+        setStageTag("stageTag1", "1. 档案解析完成", "");
+        setStageTag("stageTag2", "2. 规则判定中…", "st-running");
+      } else if (d.name === "rules" && d.status === "done") {
+        setStageTag("stageTag2", "2. 三态与税额完成", "");
+        setStageTag("stageTag3", "3. 导出生成中…", "st-running");
+      } else if (d.name === "export" && d.status === "done") {
+        setStageTag("stageTag3", "3. XLSX/DOCX 已就绪", "");
+      }
+    });
+
+    document.addEventListener("cl:resource", (ev) => {
+      const d = ev.detail || {};
+      if (d.mode === "mock") setModeBadge("mock");
+      liveTrace.push(`<span>[company] ${d.id || ""} ${d.verdict || ""}</span>`);
+      renderLiveTrace();
+      if (d.checks || d.verdict || d.tax) {
+        applyCompanyResult(d);
+      }
+    });
+
+    document.addEventListener("cl:result", (ev) => {
+      const d = ev.detail || {};
+      applyCompanyResult(d);
+    });
+
+    document.addEventListener("cl:artifact", (ev) => {
+      const d = ev.detail || {};
+      liveTrace.push(`<span>[artifact] ${d.name || d.kind || ""} (${d.bytes || 0}B)</span>`);
+      renderLiveTrace();
+      if (d.url || d.download) {
+        liveArtifacts.push(d);
+        renderDownloads();
+      }
+    });
+
+    document.addEventListener("cl:notice", (ev) => {
+      const d = ev.detail || {};
+      const msg = d.text || d.message || "";
+      if (d.mode === "mock") setModeBadge("mock");
+      if (msg) {
+        const banner = document.getElementById("scopeBanner");
+        if (banner) {
+          banner.textContent = msg;
+          banner.classList.toggle("is-warn", d.level === "warn" || d.level === "error" || d.mode === "mock");
+        }
+        liveTrace.push(`<span>[notice:${d.level || "info"}] ${msg}</span>`);
+        renderLiveTrace();
+      }
+    });
+
+    document.addEventListener("cl:done", (ev) => {
+      const d = ev.detail || {};
+      if (d.run_id) curRunId = d.run_id;
+      setModeBadge(d.mode === "mock" ? "mock" : "live");
+      if (Array.isArray(d.results)) {
+        d.results.forEach(applyCompanyResult);
+      }
+      if (d.error) {
+        setStageTag("stageTag2", "2. 运行异常", "st-error");
+        document.getElementById("dlcStateText").textContent = "状态：运行异常";
+      } else {
+        setStageTag("stageTag1", "1. 档案解析完成", "");
+        setStageTag("stageTag2", "2. 三态与税额完成", "");
+        setStageTag("stageTag3", liveArtifacts.length ? "3. XLSX/DOCX 可下载" : "3. 完成", "");
+        document.getElementById("dlcStateText").textContent =
+          d.mode === "mock" ? "状态：MOCK 演示完成（非真实结果）" : `状态：真实链路完成 (${d.elapsed_ms || "?"}ms)`;
+      }
+      renderCase();
+      renderLiveTrace();
+    });
+
+    const sourceMetaEl = document.getElementById("sourceMeta");
+    if (sourceMetaEl && window.MutationObserver) {
+      new MutationObserver(() => {
+        const t = sourceMetaEl.textContent || "";
+        const isErr = t.startsWith("该处未定位到原文") || t.startsWith("取原文失败") || t === "无 source_refs";
+        sourceMetaEl.classList.toggle("is-error", isErr);
+      }).observe(sourceMetaEl, { childList: true, characterData: true, subtree: true });
     }
 
     renderCase();

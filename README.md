@@ -20,6 +20,20 @@ python -m venv .venv
 
 浏览器打开 `http://127.0.0.1:8000/`。开发时用 `/api/health` 查看当前管道。
 
+在页面点「一键开始」，随后切换 A／B／C 查看三态判断和 15%／25% 情景。点击有页码的溯源标签查看本公司档案原文，右栏可下载 XLSX 台账和 DOCX 报告。
+
+本阶段使用 `samples/t003/archives/` 内置的三家合成企业档案。PDF 属于随仓提供的结构化演示样本。运行时导出写到 `artifacts/`，由 Git 忽略。
+
+运行规则回归：
+
+```bash
+../prep/venv-check/Scripts/python.exe -m unittest discover -s tests
+```
+
+## 创作记录
+
+参赛者确认选题、产品方向和开工时间。开发阶段使用 OpenAI Codex、Hermes、Antigravity 辅助核对条款、生成与审阅代码、进行连通与回归验证。比赛提交前根据实际完成情况补充最终人工贡献与演示记录。[官方选手手册](https://gocodeland.cn/handbook/#submit)
+
 ## 适用范围与来源
 
 资格自查和税额为场景测算。条件缺证据时标为待补证。展示用合成材料与政策原文应分别标明来源。当前项目使用以下政策文件核对规则：
