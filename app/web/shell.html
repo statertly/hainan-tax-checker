@@ -570,11 +570,12 @@
     }
 
     function reportMeta(c) {
-      if (!c) return { isReport: false, ann: {}, rtype: "" };
-      const isReport = ["annual_report", "audit_report"].includes(c.basis) || Boolean(c.annual);
+      if (!c) return { isReport: false, isProspectus: false, ann: {}, rtype: "" };
+      const isProspectus = c.basis === "prospectus";
+      const isReport = isProspectus || ["annual_report", "audit_report"].includes(c.basis) || Boolean(c.annual);
       const ann = c.annual || {};
-      const rtype = ann.report_type || c.document_type || (c.basis === "audit_report" ? "审计报告" : "年报");
-      return { isReport, ann, rtype };
+      const rtype = ann.report_type || c.document_type || (c.basis === "audit_report" ? "审计报告" : (isProspectus ? "发行材料" : "年报"));
+      return { isReport, isProspectus, ann, rtype };
     }
 
     function recalcTax() {
@@ -772,7 +773,7 @@
         : `📎 预设样例 · ${curCase}-${c.name}.pdf`;
       pillEl.title = c.name;
 
-      const { isReport, ann, rtype } = reportMeta(c);
+      const { isReport, isProspectus, ann, rtype } = reportMeta(c);
       const yrLabel = isReport ? `${ann.report_year ? ann.report_year + " " : ""}${rtype}` : "";
       document.getElementById("verdictCardTitle").textContent = isReport ? `政策结论（${yrLabel}）` : "政策结论";
 
@@ -813,9 +814,42 @@
       const missList = c.missing_evidence || c.missing || [];
       const fups = Array.isArray(c.followups) ? c.followups : missList;
       const rateCheck = checks.find(x => x.id === "RATE");
+      const taxCheck = checks.find(x => x.id === "TAX");
+      const subCheck = checks.find(x => x.id === "SUBSTANCE");
+      const capCheck = checks.find(x => x.id === "CAPITAL");
+      const taxCardEl = document.getElementById("taxCard");
 
-      // Card 1 & Card 2 (Report vs Preset, deduplicated)
-      if (isReport) {
+      // Card 1 & Card 2 (Prospectus vs Report vs Preset, deduplicated)
+      if (isProspectus) {
+        if (kpi1Card) { kpi1Card.classList.remove("is-clickable"); kpi1Card.onclick = null; }
+        const tRefs = (taxCheck && taxCheck.evidence_refs) || [];
+        const tBtn = tRefs.length
+          ? `<span class="tag-src" data-refs="${escHtml(JSON.stringify(tRefs))}" data-detail="${escHtml((taxCheck && taxCheck.detail) || "")}" onclick="handleRefEl(this)">P.${tRefs[0].page} 税率原文</span>`
+          : `<span class="tag-src-none">无定位坐标</span>`;
+        const tDetail = (taxCheck && taxCheck.detail) || "";
+        const tVal = (taxCheck && taxCheck.status === "reported")
+          ? (tDetail.includes("15%") ? "披露 15%（高新/优惠）" : (tDetail.includes("25%") ? "披露适用 25%" : "已披露适用税率"))
+          : "未披露税率";
+        document.getElementById("kpi1Title").textContent = `${rtype}适用税率 (TAX)`;
+        document.getElementById("kpi1Action").innerHTML = tBtn;
+        document.getElementById("kpi1Value").textContent = tVal;
+        document.getElementById("kpi1Sub").textContent = tDetail || `${rtype}未披露适用税率`;
+
+        if (taxCardEl) {
+          taxCardEl.classList.add("is-clickable");
+          taxCardEl.onclick = () => openChecksSection("all");
+        }
+        document.getElementById("taxCardTitle").textContent = "实质经营 (SUBSTANCE) 与注册资本 (CAPITAL)";
+        const subStatusTxt = (subCheck && subCheck.status === "fail")
+          ? "实质性运营不满足（无实际经营）"
+          : (capCheck && capCheck.status === "reported" ? "已提取注册资本沿革" : "未披露经营与增资记录");
+        const capHint = (capCheck && capCheck.status === "reported") ? "CAPITAL 已提取多期沿革与验资" : "CAPITAL 无增资记录";
+        const subPreview = (subCheck && subCheck.detail) ? subCheck.detail : "";
+        document.getElementById("vTax").textContent = subStatusTxt;
+        document.getElementById("vTaxSub").textContent = subPreview ? `${subPreview.slice(0, 56)}${subPreview.length > 56 ? "…" : ""} · ${capHint}` : capHint;
+        document.getElementById("taxInputLabel").textContent = "试算应纳税所得额(元·手工)：";
+      } else if (isReport) {
+        if (taxCardEl) { taxCardEl.classList.remove("is-clickable"); taxCardEl.onclick = null; }
         if (kpi1Card) { kpi1Card.classList.remove("is-clickable"); kpi1Card.onclick = null; }
         const rateHead = ann.report_year ? `${ann.report_year} ${rtype}披露税率` : `${rtype}披露税率`;
         const rateVal = ann.disclosed_rate ? `本期母公司披露 ${ann.disclosed_rate}%` : "未披露母公司税率";
@@ -840,6 +874,7 @@
         document.getElementById("vTaxSub").textContent = `合并营收 ${revTxt} · 员工 ${empTxt}${taxExpTxt}`;
         document.getElementById("taxInputLabel").textContent = "试算应纳税所得额(元·手工)：";
       } else {
+        if (taxCardEl) { taxCardEl.classList.remove("is-clickable"); taxCardEl.onclick = null; }
         if (kpi1Card) {
           kpi1Card.classList.add("is-clickable");
           kpi1Card.onclick = () => openChecksSection("all");
