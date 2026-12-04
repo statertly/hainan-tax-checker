@@ -34,8 +34,12 @@ class SubjectCardTest(unittest.TestCase):
         self.assertEqual(len(out), 2)
         self.assertEqual([r["name"] for r in out],
                          ["海南达川食品有限公司", "海南田野果饮食品销售有限公司"])
-        self.assertEqual([r["decision"] for r in out], ["eligible", "not_eligible"])
+        self.assertEqual([r["decision"] for r in out], ["insufficient", "not_eligible"])
         self.assertEqual([r["annual"]["disclosed_rate"] for r in out], [15, 25])
+        self.assertIsNone(out[0]["annual"]["consolidated_revenue"])
+        self.assertTrue(out[0]["annual"]["group_total_note"])
+        self.assertEqual(out[0]["document_id"], "doc-1")
+        self.assertEqual(next(c for c in out[0]["checks"] if c["id"] == "REG")["status"], "missing")
 
 
 if __name__ == "__main__":

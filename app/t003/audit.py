@@ -343,8 +343,13 @@ def evaluate_audit(parsed: dict) -> dict:
     checks.append(_check("PRODUCTION", "实质性运营·生产经营在海南", "reported" if prod_ok else "missing",
                          "审计报告披露海南地址与主营业务" if prod_ok else "审计报告未披露完整经营信息",
                          (refs.get("registered_in_hainan") or []) + (refs.get("main_business") or [])))
+    year = a.get("report_year")
+    if year and year < 2025:
+        p_detail = f"报告期为 {year} 年，按当时有效配套口径核验；不套用 2025 年第 3 号公告的 183 天门槛；需补人员与本地发薪材料"
+    else:
+        p_detail = "需补 183 天居住人数与本地发薪流水"
     checks.append(_check("PERSONNEL", "实质性运营·人员在海南（183 天阶梯）", "missing",
-                         "需补 183 天居住人数与本地发薪流水", refs.get("employees_total")))
+                         p_detail, refs.get("employees_total")))
     checks.append(_check("ACCOUNTS", "实质性运营·账务在海南", "missing",
                          "需补会计档案存放、基本户/结算户明细", []))
     checks.append(_check("ASSETS", "实质性运营·财产在海南", "missing",
@@ -371,27 +376,14 @@ def evaluate_audit(parsed: dict) -> dict:
         "annual": a,
     }
     result.update(decide(checks, "audit_report", a))
-    subj = a.get("tax_subject")
-    if subj and rate in (15, 20, 25, 7.5):
-        if rate == 15:
-            result.update({
-                "decision": "eligible",
-                "decision_label": "可以享受 15%（税项附注披露）",
-                "decision_confidence": "高",
-                "decision_reason": f"税项附注明确 {subj.get('name')} 报告期按 15% 缴纳企业所得税。",
-                "probability": 95,
-                "disqualifiers": [],
-                "followups": [],
-            })
-        else:
-            result.update({
-                "decision": "not_eligible",
-                "decision_label": f"不能享受 15%（披露 {rate}%）",
-                "decision_confidence": "高",
-                "decision_reason": f"税项附注明确 {subj.get('name')} 报告期适用 {rate}%，不适用 15%。",
-                "probability": 0,
-                "disqualifiers": [{"id": "RATE", "label": "报告期税率",
-                                   "detail": f"披露 {rate}%"}],
-                "followups": [],
-            })
+    if a.get("tax_subject") and rate == 15:
+        result.update({
+            "decision": "insufficient",
+            "decision_label": "暂不能判断：仅披露 15%，资格待补证",
+            "decision_confidence": "低",
+            "decision_reason": "税项附注披露该主体按 15%，但注册地、目录/60%、实质性运营未按主体归属核验。",
+            "probability": 30,
+            "disqualifiers": [],
+            "followups": [c["label"] for c in checks if c["status"] == "missing"],
+        })
     return result

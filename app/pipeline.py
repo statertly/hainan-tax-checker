@@ -41,10 +41,13 @@ def _ensure_archives() -> list[dict]:
         pdf_path = docx_path.with_suffix(".pdf")
         doc_id = _doc_id(company["id"])
         if not pdf_path.exists():
-            parsed.append(build_and_parse(company, str(ARCHIVE_DIR), doc_id=doc_id))
+            p = build_and_parse(company, str(ARCHIVE_DIR), doc_id=doc_id)
+            p["document_id"] = doc_id
+            parsed.append(p)
         else:
             p = parse_archive(str(pdf_path), company["id"], doc_id=doc_id)
             p["name"] = company["name"]
+            p["document_id"] = doc_id
             p["source_files"] = {"docx": str(docx_path), "pdf": str(pdf_path)}
             parsed.append(p)
     return parsed
@@ -84,22 +87,26 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                 if doc_type == "annual_report":
                     report = parse_annual_report(path, doc_id)
                     report["id"] = cid
+                    report["document_id"] = doc_id
                     parsed.append(report)
                     continue
                 if doc_type == "audit_report":
                     report = parse_audit_report(path, doc_id)
                     report["id"] = cid
+                    report["document_id"] = doc_id
                     report["source_files"] = {"pdf": path}
                     parsed.append(report)
                     continue
                 if doc_type == "prospectus":
                     report = parse_prospectus(path, doc_id)
                     report["id"] = cid
+                    report["document_id"] = doc_id
                     parsed.append(report)
                     continue
                 if doc_type == "legal_opinion":
                     report = parse_legal_opinion(path, doc_id)
                     report["id"] = cid
+                    report["document_id"] = doc_id
                     report["source_files"] = {"pdf": path}
                     parsed.append(report)
                     continue
@@ -122,6 +129,7 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                 continue
             p["name"] = display.split("-", 1)[1] if (not upload_id and "-" in display) else display
             p["source_files"] = {"pdf": path}
+            p["document_id"] = doc_id
             parsed.append(p)
         except NotCompanyDocument as exc:
             errors.append({"name": display, "error": str(exc)})
@@ -135,25 +143,59 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
 
 
 def _subject_parsed(item: dict, subject: dict, index: int) -> dict:
-    """把一条税表主体变成独立 parsed 结果；只改主体级字段，不改原文档。"""
-    p = copy.deepcopy(item)
-    ref = {"doc_id": subject.get("doc_id") or item.get("id") or "doc",
+    """把税表主体变成独立候选卡；不继承集团财务/主营/地址。"""
+    doc_id = subject.get("doc_id") or item.get("document_id") or item.get("id") or "doc"
+    ref = {"doc_id": doc_id,
            "page": subject.get("page") or 1,
            "bbox": subject.get("bbox") or [0, 0, 1, 1],
            "space": "pdf_pt"}
-    p["id"] = f"{item.get('id') or subject.get('doc_id') or 'doc'}-{index}"
-    p["name"] = subject["name"]
-    p["tax_subject"] = subject
-    fields = p.setdefault("fields", {})
-    fields["registered_in_hainan"] = bool(subject.get("is_hainan"))
-    refs = p.setdefault("refs", {})
-    refs["registered_in_hainan"] = [ref]
-    refs["disclosed_rate"] = [ref]
-    annual = p.setdefault("annual", {})
-    annual["disclosed_rate"] = subject.get("rate")
-    annual["tax_subject"] = subject
-    annual["tax_subjects"] = p.get("tax_subjects") or [subject]
-    p["tax_subjects"] = p.get("tax_subjects") or [subject]
+    item_id = item.get("id") or doc_id
+    p = {
+        "id": f"{item_id}-{index}",
+        "document_id": item.get("document_id") or item_id,
+        "name": subject["name"],
+        "parent_name": item.get("name"),
+        "kind": item.get("kind"),
+        "document_type": item.get("document_type"),
+        "source_files": item.get("source_files"),
+        "tax_subject": subject,
+        "tax_subjects": item.get("tax_subjects") or [subject],
+        "fields": {
+            "registered_in_hainan": None,
+            "address_consistent": None,
+            "main_business": None,
+            "main_business_revenue": None,
+            "total_revenue": None,
+            "employees_total": None,
+            "employees_hainan_183d": None,
+            "payroll_via_hainan_bank": None,
+            "books_in_hainan": None,
+            "basic_account_in_hainan": None,
+            "settlement_account_in_hainan": None,
+            "assets_in_hainan": None,
+            "negative_shell": None,
+            "taxable_income": None,
+        },
+        "refs": {"disclosed_rate": [ref]},
+        "annual": {
+            "report_year": (item.get("annual") or {}).get("report_year"),
+            "report_type": (item.get("annual") or {}).get("report_type"),
+            "registered_address": None,
+            "office_address": None,
+            "main_business": None,
+            "main_business_revenue": None,
+            "consolidated_revenue": None,
+            "pretax_profit": None,
+            "employees_total": None,
+            "catalog_match": {"matched": False,
+                              "reason": "集团合计口径，不归属单个主体"},
+            "ratio_proxy": None,
+            "disclosed_rate": subject.get("rate"),
+            "tax_subject": subject,
+            "tax_subjects": item.get("tax_subjects") or [subject],
+            "group_total_note": "集团合计，不归属单个主体",
+        },
+    }
     return p
 
 
@@ -191,16 +233,23 @@ def _evaluate_document(item: dict) -> list[dict]:
             p = _subject_parsed(item, s, i)
             out.append(evaluate_audit(p) if kind == "audit_report"
                        else evaluate_annual(p))
+        for r in out:
+            r["document_id"] = item.get("document_id") or item.get("id")
+            r["tax_subjects"] = item.get("tax_subjects") or []
         return out
     if item.get("kind") == "audit_report":
-        return [evaluate_audit(item)]
-    if item.get("kind") == "annual_report":
-        return [evaluate_annual(item)]
-    if item.get("kind") == "prospectus":
-        return [evaluate_prospectus(item)]
-    if item.get("kind") == "legal_opinion":
-        return [evaluate_annual(item)]
-    return [evaluate_company(item)]
+        r = evaluate_audit(item)
+    elif item.get("kind") == "annual_report":
+        r = evaluate_annual(item)
+    elif item.get("kind") == "prospectus":
+        r = evaluate_prospectus(item)
+    elif item.get("kind") == "legal_opinion":
+        r = evaluate_annual(item)
+    else:
+        r = evaluate_company(item)
+    r["document_id"] = item.get("document_id") or item.get("id")
+    r["tax_subjects"] = item.get("tax_subjects") or []
+    return [r]
 
 
 def _all_refs(result: dict) -> list[dict]:
@@ -264,6 +313,7 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
     for r in results:
         yield ("resource", {
             "id": r["company_id"],
+            "document_id": r.get("document_id"),
             "type": "company",
             "page": 1,
             "confidence": 1.0,
@@ -284,6 +334,7 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
             "basis": r.get("basis"),
             "document_type": r.get("document_type") or ("年报" if r.get("basis") == "annual_report" else None),
             "annual": r.get("annual"),
+            "tax_subjects": r.get("tax_subjects") or [],
             "findings": r.get("findings", []),
         })
 

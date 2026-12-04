@@ -88,6 +88,23 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
         ws.cell(row=ws.max_row, column=5).fill = STATUS_FILL.get(r["verdict"], PatternFill())
         if ann.get("disclosed_rate"):
             ws.cell(row=ws.max_row, column=7).fill = STATUS_FILL["reported"]
+
+    # 税项主体全量清单：卡片可能截断到 6 张，但导出不能丢主体
+    seen_subjects = set()
+    for r in results:
+        for s in (r.get("tax_subjects") or []):
+            key = (r.get("document_id"), s.get("name"), s.get("rate"), s.get("page"))
+            if key in seen_subjects:
+                continue
+            seen_subjects.add(key)
+            rate = s.get("rate")
+            ws.append([
+                s.get("name", ""), f"税项披露 {rate}%", "", "", "集团合计，不归属单个主体",
+                s.get("period") or "", f"{rate}%" if rate is not None else "", "税项披露",
+                "", "", "", None, None, None, None, "",
+            ])
+            _set_text(ws.cell(row=ws.max_row, column=1), s.get("name", ""))
+            _set_text(ws.cell(row=ws.max_row, column=2), f"税项披露 {rate}%")
     widths = [28, 30, 8, 8, 24, 14, 14, 20, 14, 34, 40, 14, 14, 14, 14, 10]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
@@ -171,7 +188,10 @@ def export_docx(results: list[dict], out_path: str) -> str:
             rate = annual.get("disclosed_rate")
             rtype = annual.get("report_type") or "年报"
             doc.add_paragraph(f"{rtype}：报告期为 {year} 年。" if year else f"{rtype}：报告期待核验。")
-            doc.add_paragraph(f"母公司披露税率为 {rate}%。" if rate is not None else "母公司披露税率待定位。")
+            if annual.get("group_total_note"):
+                doc.add_paragraph(f"主体披露税率为 {rate}%；集团财务数字不归属单个主体。")
+            else:
+                doc.add_paragraph(f"母公司披露税率为 {rate}%。" if rate is not None else "母公司披露税率待定位。")
             if annual.get("consolidated_revenue") is not None:
                 doc.add_paragraph(f"合并营业收入为 {annual['consolidated_revenue']:,.2f} 元。")
         p = doc.add_paragraph()
@@ -224,6 +244,31 @@ def export_docx(results: list[dict], out_path: str) -> str:
         if r["missing_evidence"]:
             doc.add_paragraph("待补证：" + "；".join(r["missing_evidence"]))
         doc.add_paragraph("")
+
+    doc.add_heading("附：本文件全量纳税主体披露", level=2)
+    seen_subjects = set()
+    rows = []
+    for r in results:
+        for s in (r.get("tax_subjects") or []):
+            key = (r.get("document_id"), s.get("name"), s.get("rate"), s.get("page"))
+            if key in seen_subjects:
+                continue
+            seen_subjects.add(key)
+            rows.append(s)
+    if rows:
+        t = doc.add_table(rows=1, cols=5)
+        t.style = "Table Grid"
+        for i, h in enumerate(["纳税主体", "披露税率", "期间", "页码", "归属"]):
+            t.rows[0].cells[i].text = h
+        for s in rows:
+            cells = t.add_row().cells
+            cells[0].text = str(s.get("name") or "")
+            cells[1].text = f"{s.get('rate')}%"
+            cells[2].text = str(s.get("period") or "")
+            cells[3].text = f"P{s.get('page')}"
+            cells[4].text = "税项披露（集团合计不归属）"
+    else:
+        doc.add_paragraph("本文件未抽取到纳税主体税率表。")
 
     doc.add_heading("政策依据", level=2)
     for ref in results[0]["policy_refs"]:
