@@ -71,7 +71,7 @@ class T003RulesTest(unittest.TestCase):
     def test_scope_is_declared(self):
         r = evaluate_company(company())
         self.assertIn("assumptions", r["scope"])
-        self.assertIn("不构成税务意见", r["scope"]["note"])
+        self.assertIn("结论按已提供材料自查", r["scope"]["note"])
 
 
 if __name__ == "__main__":

@@ -431,18 +431,6 @@ button.btn-full { width: 100%; justify-content: center; }
 }
 .ann-card strong { font-size: 13px; display: block; }
 .ann-card .ann-sub { font-size: 11.5px; color: var(--fg-subtle); margin-top: 2px; line-height: 1.45; }
-.caveat-box {
-  display: none;
-  background: var(--warn-soft);
-  border: 1px solid #FDE68A;
-  border-radius: 8px;
-  padding: 8px 11px;
-  margin-bottom: 12px;
-  font-size: 11.5px;
-  color: #92400E;
-}
-.caveat-box.on { display: block; }
-.caveat-box ul { padding-left: 16px; margin-top: 3px; }
 
 .tax-calc-bar {
   display: flex;

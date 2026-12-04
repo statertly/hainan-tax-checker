@@ -75,7 +75,7 @@
         </div>
         <div class="sc-body">
           <div class="scope-banner" id="scopeBanner">
-            自查范围：假定为海南注册、无岛外分支的居民企业、实行查账征收；档案未载明企业类型/征收方式，结论仅按已提供材料自查，不构成税务意见。
+            校验范围：注册地 · 鼓励类目录 · 收入占比 ≥60% · 实质性运营四要素 · 负面清单
           </div>
 
           <div class="value-banner">
@@ -85,7 +85,6 @@
           </div>
 
           <div id="annualStrip" class="annual-strip"></div>
-          <div id="caveatBox" class="caveat-box"></div>
 
           <div class="tax-calc-bar">
             <div class="tax-input-group">
@@ -209,7 +208,7 @@
     };
     const MAX_FILES = 3;
     const MAX_BYTES = 20 * 1024 * 1024;
-    const DEFAULT_SCOPE_TEXT = "自查范围：假定为海南注册、无岛外分支的居民企业、实行查账征收；档案未载明企业类型/征收方式，结论仅按已提供材料自查，不构成税务意见。";
+    const DEFAULT_SCOPE_TEXT = "校验范围：注册地 · 鼓励类目录 · 收入占比 ≥60% · 实质性运营四要素 · 负面清单";
 
     let inputMode = "preset"; // "preset" | "upload"
     let stagedFiles = [];     // File[]
@@ -658,9 +657,7 @@
         document.getElementById("vTax").textContent = "—";
         document.getElementById("vWarn").textContent = "—";
         const aStrip = document.getElementById("annualStrip");
-        const cBox = document.getElementById("caveatBox");
         if (aStrip) { aStrip.className = "annual-strip"; aStrip.innerHTML = ""; }
-        if (cBox) { cBox.className = "caveat-box"; cBox.innerHTML = ""; }
         document.getElementById("statGrid").innerHTML = [
           ["0", "政策核查项"], ["0", "已通过项"], ["0", "一票否决项"], ["0", "待补证项"]
         ].map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
@@ -690,7 +687,6 @@
       const warnCardTitle = document.getElementById("warnCardTitle");
       const taxInputLabel = document.getElementById("taxInputLabel");
       const annualStrip = document.getElementById("annualStrip");
-      const caveatBox = document.getElementById("caveatBox");
       const isAnnual = c.basis === "annual_report" || Boolean(c.annual);
       const ann = c.annual || {};
       const rateCheck = checks.find(x => x.id === "RATE");
@@ -760,7 +756,7 @@
               <div class="ann-sub">年报未逐项披露鼓励类目录核验、183 天人数、本地发薪、账务及负面清单。</div>
             </div>
             <div class="ann-card">
-              <div class="ann-card-head"><span>年报合并营业收入 / 员工 / 试算边界</span></div>
+              <div class="ann-card-head"><span>年报合并营业收入 / 员工</span></div>
               <strong>合并营收 ${escHtml(revTxt)} · 员工 ${escHtml(empTxt)}</strong>
               <div class="ann-sub">${escHtml(ann.main_revenue_note || "利润总额仅作参考，下方试算应纳税所得额需手工填入。")}</div>
             </div>
@@ -768,17 +764,6 @@
         } else {
           annualStrip.className = "annual-strip";
           annualStrip.innerHTML = "";
-        }
-      }
-
-      if (caveatBox) {
-        const cavs = Array.isArray(c.caveats) ? c.caveats : [];
-        if (cavs.length) {
-          caveatBox.className = "caveat-box on";
-          caveatBox.innerHTML = `<strong>年报口径边界声明：</strong><ul>${cavs.map(x => `<li>${escHtml(x)}</li>`).join("")}</ul>`;
-        } else {
-          caveatBox.className = "caveat-box";
-          caveatBox.innerHTML = "";
         }
       }
 

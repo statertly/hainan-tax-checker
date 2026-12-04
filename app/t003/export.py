@@ -205,8 +205,6 @@ def export_docx(results: list[dict], out_path: str) -> str:
 
         if r["missing_evidence"]:
             doc.add_paragraph("待补证：" + "；".join(r["missing_evidence"]))
-        for caveat in r.get("caveats", []):
-            doc.add_paragraph(caveat, style="List Bullet")
         doc.add_paragraph("")
 
     doc.add_heading("政策依据", level=2)

@@ -321,7 +321,7 @@ def evaluate_annual(parsed: dict) -> dict:
                          refs.get("registered_in_hainan") + refs.get("main_business")))
 
     checks.append(_check("PERSONNEL", "实质性运营·人员在海南（183 天阶梯）", "missing",
-                         "年报未披露 183 天居住人数与本地发薪流水；不作为通过依据", refs.get("employees_total")))
+                         "需补 183 天居住人数与本地发薪流水", refs.get("employees_total")))
     checks.append(_check("ACCOUNTS", "实质性运营·账务在海南", "missing",
                          "年报未披露会计档案存放、基本户/结算户开立明细", []))
     checks.append(_check("ASSETS", "实质性运营·财产在海南", "missing",
@@ -342,12 +342,6 @@ def evaluate_annual(parsed: dict) -> dict:
         verdict, label = "pending", "待补证（年报未披露母公司税率）"
 
     tax = None
-    caveats = [
-        "年报未披露 183 天人数、本地发薪、账务/基本户、财产明细；这些项不作为通过依据。",
-        "年报未披露税法口径应纳税所得额，本版不做 15%/25% 税额测算。",
-        "披露税率是报告期事实，不等于自贸港资格已完整证明；资格材料仍需补证。",
-        "不从子公司税率推母公司，不把 2025 年人员条件套到 2024 年。",
-    ]
     return {
         "company_id": parsed.get("id"),
         "name": parsed.get("name"),
@@ -359,9 +353,8 @@ def evaluate_annual(parsed: dict) -> dict:
         "policy_refs": POLICY_REFS,
         "scope": {
             "assumptions": ["依据公开年报披露口径", "母公司披露税率仅作报告期披露事实，不作资格结论"],
-            "note": "不构成税务意见；年报未披露项不作为通过依据。",
+            "note": "结论按已提供材料自查。",
         },
         "basis": "annual_report",
-        "caveats": caveats,
         "annual": a,
     }

@@ -186,10 +186,10 @@ def evaluate_company(company: dict) -> dict:
     missing = [c["label"] for c in checks if c["status"] == "missing"]
     scope = {
         "assumptions": [
-            "假定为海南注册、无岛外分支的居民企业",
-            "假定实行查账征收",
+            "海南注册、无岛外分支的居民企业",
+            "实行查账征收",
         ],
-        "note": "档案未载明企业类型/征收方式；本结论仅按已提供材料自查，不构成税务意见。",
+        "note": "结论按已提供材料自查。",
     }
     return {
         "company_id": company.get("id"),
