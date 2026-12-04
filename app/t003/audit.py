@@ -13,6 +13,7 @@ import re
 import pymupdf
 
 from .annual import _lines, _num, _parent_rate, _ref, _row_value, _union_bbox, _unit_near
+from .catalog import match_catalog
 from .decision import decide
 from .rules import POLICY_REFS
 
@@ -130,8 +131,8 @@ def _statement_revenue(lines):
         for label in (r"^一、营业总收入", r"^一、营业收入", r"营业总收入", r"^营业收入$"):
             v, pp, bb = _row_amount(items, label, items[0][3] if items else "")
             if v and v > 1_000_000:
-                return v, pp, bb
-    return None, None, None
+                return v, pp, bb, None
+    return None, None, None, None
 
 
 def _notes_revenue(lines):
@@ -143,11 +144,11 @@ def _notes_revenue(lines):
         main, mp, mb = _row_amount(items, r"^主营业务(?:收入)?$", items[0][3])
         other, op, ob = _row_amount(items, r"^其他业务(?:收入)?$", items[0][3])
         if main:
-            return (main + (other or 0)), pno, mb
+            return (main + (other or 0)), pno, mb, main
         total, tp, tb = _row_amount(items, r"^合\s*计$", items[0][3])
         if total:
-            return total, pno, tb
-    return None, None, None
+            return total, pno, tb, None
+    return None, None, None, None
 
 
 def _profit_tax(lines):
@@ -221,9 +222,11 @@ def parse_audit_report(path: str, doc_id: str) -> dict:
     year, year_page, year_bbox = _find_year(lines)
     addr, addr_page, addr_bbox = _find_address(lines)
     business, biz_page, biz_bbox = _find_business(lines)
-    rev, rev_page, rev_bbox = _statement_revenue(lines)
+    rev, rev_page, rev_bbox, main_rev = _statement_revenue(lines)
     if rev is None:
-        rev, rev_page, rev_bbox = _notes_revenue(lines)
+        rev, rev_page, rev_bbox, main_rev = _notes_revenue(lines)
+    ratio = (main_rev / rev) if (main_rev and rev) else None
+    catalog = match_catalog(business)
     profit, tax_exp, profit_page, tax_page, profit_bbox, tax_bbox = _profit_tax(lines)
     rate, rate_page, rate_bbox = _parent_rate_audit(lines)
     employees, emp_page, emp_bbox = _employees(lines)
@@ -270,6 +273,10 @@ def parse_audit_report(path: str, doc_id: str) -> dict:
             "registered_address": addr,
             "main_business": business,
             "consolidated_revenue": rev,
+            "main_business_revenue": main_rev,
+            "revenue_total": rev,
+            "revenue_ratio": ratio,
+            "catalog_match": catalog,
             "disclosed_rate": rate,
             "pretax_profit": profit,
             "tax_expense": tax_exp,
@@ -299,8 +306,23 @@ def evaluate_audit(parsed: dict) -> dict:
     else:
         checks.append(_check("RATE", "报告期母公司披露所得税税率", "missing",
                              "审计报告未明确披露母公司适用税率", refs.get("disclosed_rate")))
-    checks.append(_check("CATALOG", "鼓励类目录 + 主营业务收入 ≥60%", "missing",
-                         "审计报告未披露税法口径主营业务收入/收入总额", refs.get("total_revenue")))
+    cat = a.get("catalog_match") or {}
+    if cat.get("matched"):
+        cat_status = "reported"
+        cat_detail = f"匹配目录：{cat.get('item_text')}（{cat.get('category')}；{cat.get('source')}）"
+    else:
+        cat_status = "missing"
+        cat_detail = cat.get("reason") or "未匹配到鼓励类目录条目"
+    checks.append(_check("CATALOG", "鼓励类目录匹配", cat_status, cat_detail, refs.get("main_business")))
+    ratio = a.get("revenue_ratio")
+    if ratio is not None:
+        checks.append(_check("RATIO", "主营业务收入 ≥60%",
+                             "reported" if ratio >= 0.60 else "fail",
+                             f"主营收入占比 {ratio:.1%}（审计报告附注口径）",
+                             refs.get("total_revenue")))
+    else:
+        checks.append(_check("RATIO", "主营业务收入 ≥60%", "missing",
+                             "附注未单列主营业务收入/收入总额", refs.get("total_revenue")))
     fin_refs = refs.get("total_revenue", []) + refs.get("pretax_profit", []) + refs.get("tax_expense", [])
     checks.append(_check("FIN", "财务报表数据", "reported" if fin_refs else "missing",
                          "已提取营业收入、利润总额、所得税费用" if fin_refs else "未提取到财务报表数据",

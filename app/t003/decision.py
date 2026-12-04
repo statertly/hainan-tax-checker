@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 
-HARD_FAIL = {"REG", "CATALOG", "NEGATIVE", "PERSONNEL", "PRODUCTION"}
+HARD_FAIL = {"REG", "CATALOG", "RATIO", "NEGATIVE", "PERSONNEL", "PRODUCTION"}
 
 
 def decide(checks: list[dict], basis: str, annual: dict | None = None) -> dict:

@@ -11,6 +11,7 @@ import re
 
 import pymupdf
 
+from .catalog import match_catalog
 from .decision import decide
 from .rules import POLICY_REFS
 
@@ -118,6 +119,23 @@ def _row_value(lines, label_pattern, value_pattern=r"-?[\d,]+(?:\.\d+)?"):
     return None, None, None, None
 
 
+def _ratio_proxy(lines, total_rev):
+    """年报“扣除与主营业务无关…营业收入”口径，仅作披露口径参考，不当税法收入总额。"""
+    if not total_rev:
+        return None, None
+    for pno in sorted({x[0] for x in lines if "扣除与主营业务无关" in x[3]}):
+        page_text = next((x[3] for x in lines if x[0] == pno), "")
+        flat = re.sub(r"\s+", " ", page_text)
+        m = re.search(r"扣除与主营业务无关.{0,200}?营\s*业\s*收\s*入\s*([\d,]+(?:\.\d+)?)", flat)
+        if m:
+            main = _num(m.group(1))
+            if main is not None:
+                main *= _unit_near(lines, pno)
+                if total_rev:
+                    return main / total_rev, pno
+    return None, None
+
+
 def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
     doc = pymupdf.open(pdf_path)
     lines = list(_lines(doc))
@@ -162,6 +180,7 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
             break
     main_business = biz_line[2][:180] if biz_line else None
     biz_ref = _ref(doc_id, biz_line[0], biz_line[1]) if biz_line else []
+    catalog = match_catalog(main_business)
 
     # 营业收入 / 营业总收入：优先利润表“一、营业总收入”，按同一行单元格拼接取值
     rev_text, rev_pno, rev_bbox, rev_page_text = _row_value(
@@ -176,6 +195,7 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
         if total_rev is not None:
             total_rev *= _unit_mult(rev_page_text)
             rev_ref = _ref(doc_id, rev_pno, rev_bbox)
+    ratio_proxy, ratio_page = _ratio_proxy(lines, total_rev)
 
     # 主营业务收入 / 收入总额：年报按会计口径披露，不能直接当税法口径；
     # 不把合并营业收入填进税法“收入总额”，也不把“扣除与主营业务无关”当主营业务收入。
@@ -276,6 +296,9 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
             "consolidated_revenue": total_rev,
             "main_business_revenue": main_rev,
             "main_revenue_note": main_rev_note,
+            "catalog_match": catalog,
+            "ratio_proxy": ratio_proxy,
+            "ratio_proxy_page": ratio_page,
             "employees_total": employees,
             "disclosed_rate": rate,
             "pretax_profit": pretax,
@@ -308,13 +331,24 @@ def evaluate_annual(parsed: dict) -> dict:
         checks.append(_check("RATE", "报告期母公司披露所得税税率", "missing",
                              "年报未找到母公司适用 15%/25% 的明确披露", refs.get("disclosed_rate")))
 
-    ratio = None
-    if f.get("main_business_revenue") and f.get("total_revenue"):
-        ratio = f["main_business_revenue"] / f["total_revenue"]
-    ratio_text = f"主营相关收入占比 {ratio:.1%}" if ratio is not None else "收入占比未披露"
-    checks.append(_check("CATALOG", "鼓励类目录 + 主营业务收入 ≥60%", "missing",
-                         f"{ratio_text}；鼓励类目录匹配未在年报逐项披露，不能仅凭披露税率认定资格",
-                         refs.get("total_revenue")))
+    cat = a.get("catalog_match") or {}
+    if cat.get("matched"):
+        cat_status = "reported"
+        cat_detail = f"匹配目录：{cat.get('item_text')}（{cat.get('category')}；{cat.get('source')}）"
+    else:
+        cat_status = "missing"
+        cat_detail = cat.get("reason") or "未匹配到鼓励类目录条目"
+    checks.append(_check("CATALOG", "鼓励类目录匹配", cat_status, cat_detail, refs.get("main_business")))
+
+    ratio = a.get("ratio_proxy")
+    if ratio is not None:
+        checks.append(_check("RATIO", "主营业务收入 ≥60%",
+                             "reported" if ratio >= 0.60 else "fail",
+                             f"年报披露主营相关收入占比 {ratio:.1%}（扣除与主营业务无关口径）",
+                             refs.get("total_revenue")))
+    else:
+        checks.append(_check("RATIO", "主营业务收入 ≥60%", "missing",
+                             "年报未披露税法口径主营业务收入/收入总额", refs.get("total_revenue")))
 
     prod_ok = bool(f.get("registered_in_hainan") and a.get("main_business"))
     checks.append(_check("PRODUCTION", "实质性运营·生产经营在海南", "reported" if prod_ok else "missing",

@@ -64,10 +64,10 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
         checks = {c["id"]: c for c in r["checks"]}
         ann = r.get("annual") or {}
         ratio = ""
-        if "CATALOG" in checks:
-            detail = checks["CATALOG"]["detail"]
-            if "=" in detail and "%" in detail:
-                ratio = detail.split("=")[1].split("；")[0].strip()
+        if ann.get("revenue_ratio") is not None:
+            ratio = f"{ann['revenue_ratio']:.1%}"
+        elif ann.get("ratio_proxy") is not None:
+            ratio = f"{ann['ratio_proxy']:.1%}"
         tax = r.get("tax") or {}
         qualification = "待补" if ann else STATUS_CN.get(r["verdict"], "待补")
         rtype = ann.get("report_type") or "年报"
