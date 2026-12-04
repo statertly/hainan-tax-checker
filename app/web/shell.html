@@ -79,11 +79,12 @@
           </div>
 
           <div class="value-banner">
-            <div class="vb" id="verdictCard"><span id="verdictCardTitle">自查三态结论</span><strong id="vCount">待运行</strong></div>
+            <div class="vb" id="verdictCard"><span id="verdictCardTitle">政策结论</span><strong id="vCount">待运行</strong><div class="vb-sub" id="vReason"></div></div>
             <div class="vb" id="taxCard"><span id="taxCardTitle">15% vs 25% 税额对比</span><strong id="vTax">—</strong></div>
-            <div class="vb warn" id="warnCard"><span id="warnCardTitle">待补证 / 风险项</span><strong id="vWarn">—</strong></div>
+            <div class="vb warn" id="warnCard"><span id="warnCardTitle">建议留存备查 / 待补</span><strong id="vWarn">—</strong></div>
           </div>
 
+          <div class="disq-box" id="disqBox"></div>
           <div id="annualStrip" class="annual-strip"></div>
 
           <div class="tax-calc-bar">
@@ -194,7 +195,14 @@
       }
     };
 
-    const STATUS_CN = { pass: "通过", fail: "不通过", missing: "待补证", pending: "待补证", reported: "已披露" };
+    const STATUS_CN = { pass: "已证明", fail: "不满足", missing: "未披露/待证明", pending: "未披露/待证明", reported: "已披露" };
+    const DECISION_BADGE = {
+      eligible: { text: "可以享受 15%", cls: "badge-eligible" },
+      likely: { text: "倾向可以享受 15%", cls: "badge-likely" },
+      insufficient: { text: "暂不能判断", cls: "badge-insufficient" },
+      not_eligible: { text: "不能享受 15%", cls: "badge-not_eligible" },
+      not_applicable: { text: "不能享受（非海南）", cls: "badge-not_applicable" }
+    };
     const FIELD_HINTS = {
       REG: "工商登记·注册地",
       RATE: "财报附注·母公司披露税率",
@@ -551,7 +559,7 @@
       const rm = reportMeta(c);
       const applied = !c ? "未判定"
         : (rm.isReport ? "按手工试算"
-          : (c.verdict === "pass" ? "按 15% 自评" : (c.verdict === "fail" ? "按 25% 计税" : "暂按 25% 提示风险")));
+          : (c.decision === "eligible" || c.verdict === "pass" ? "按 15% 测算" : (c.decision === "not_eligible" || c.decision === "not_applicable" || c.verdict === "fail" ? "按 25% 计税" : "暂按 25% / 待定试算")));
       document.getElementById("taxCalcSummary").innerHTML =
         `15%: <b>${fmtMoney(t15)}</b> · 25%: <b>${fmtMoney(t25)}</b> · 差额: <b>${fmtMoney(delta)}</b>（${applied}）`;
     }
@@ -583,9 +591,12 @@
 
     function cardBadgeInfo(c) {
       if (!c) return { text: "待运行", cls: "badge-pending" };
+      if (c.decision && DECISION_BADGE[c.decision]) {
+        return DECISION_BADGE[c.decision];
+      }
       const { isReport, ann } = reportMeta(c);
       if (isReport) {
-        if (ann.non_hainan) return { text: "非海南主体", cls: "badge-pending" };
+        if (ann.non_hainan) return DECISION_BADGE.not_applicable;
         if (ann.disclosed_rate === 15) return { text: "披露 15%", cls: "badge-reported" };
         if (ann.disclosed_rate === 25) return { text: "披露 25%", cls: "badge-reported" };
         return { text: "未披露税率", cls: "badge-pending" };
@@ -623,12 +634,13 @@
         const tax = c.tax || {};
         const { isReport, ann, rtype } = reportMeta(c);
         const yrPrefix = isReport ? (ann.report_year ? `${ann.report_year} ${rtype} · ` : `${rtype} · `) : "";
+        const rateTxt = isReport ? (ann.disclosed_rate ? `披露 ${ann.disclosed_rate}%` : "未披露税率") : "";
         const taxText = isReport
-          ? `${yrPrefix}资格待核验` + (ann.pretax_profit != null ? ` · 利润 ${fmtMoney(ann.pretax_profit)}` : "")
+          ? `${yrPrefix}${rateTxt}` + (ann.pretax_profit != null ? ` · 利润 ${fmtMoney(ann.pretax_profit)}` : "")
           : ((tax.t15 !== undefined && tax.t15 !== null) ? `15% ${fmtMoney(tax.t15)} / 25% ${fmtMoney(tax.t25)}` : "未提取到应纳税所得额");
-        const subLabel = isReport
-          ? (ann.non_hainan ? ann.non_hainan : (ann.disclosed_rate ? `历史披露母公司适用 ${ann.disclosed_rate}%` : "未披露母公司税率"))
-          : (c.verdict_label || "");
+        const subLabel = c.decision_reason || (isReport
+          ? (ann.non_hainan || (ann.disclosed_rate ? `历史披露母公司适用 ${ann.disclosed_rate}%` : "未披露母公司税率"))
+          : (c.verdict_label || ""));
         return `
           <div class="company-card ${id === curCase ? "active" : ""}" onclick="pickCase('${escHtml(id)}')">
             <div class="company-card-top">
@@ -657,18 +669,22 @@
           : (isUp ? "上传批次 · 暂无有效企业结果" : "等待运行");
         const vCard = document.getElementById("verdictCard");
         vCard.className = "vb " + (hasErr ? "fail" : "pending");
-        document.getElementById("verdictCardTitle").textContent = "自查三态结论";
+        document.getElementById("verdictCardTitle").textContent = "政策结论";
         document.getElementById("taxCardTitle").textContent = "15% vs 25% 税额对比";
-        document.getElementById("warnCardTitle").textContent = "待补证 / 风险项";
+        document.getElementById("warnCardTitle").textContent = "建议留存备查 / 待补";
         document.getElementById("vCount").textContent = hasErr
           ? "全部解析失败 / 0 份可用"
           : (awaitingReupload ? (stagedFiles.length ? "旧结果已失效，请点击「用这些文件分析」" : "待选择 PDF 或切回预设样例") : "解析中 / 等待结果");
+        const vR = document.getElementById("vReason");
+        if (vR) vR.textContent = "";
         document.getElementById("vTax").textContent = "—";
         document.getElementById("vWarn").textContent = "—";
+        const dBox = document.getElementById("disqBox");
+        if (dBox) { dBox.className = "disq-box"; dBox.innerHTML = ""; }
         const aStrip = document.getElementById("annualStrip");
         if (aStrip) { aStrip.className = "annual-strip"; aStrip.innerHTML = ""; }
         document.getElementById("statGrid").innerHTML = [
-          ["0", "政策核查项"], ["0", "已通过项"], ["0", "一票否决项"], ["0", "待补证项"]
+          ["0", "证据支撑项"], ["0", "已证明项"], ["0", "不满足项"], ["0", "未披露/待证明项"]
         ].map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
         document.getElementById("assetCheckList").innerHTML = `<div class="chk-sub">${awaitingReupload ? "文件列表变更后已失效旧结果/下载/裁图，点击「用这些文件分析」开始解析。" : (isUp ? "上传文件尚未产生可用企业字段（全失败时不会回退到预设 A/B/C）。" : "等待运行…")}</div>`;
         document.getElementById("mainRows").innerHTML = `<div class="item-detail" style="padding:10px 0;">${awaitingReupload ? "请点击上方「用这些文件分析」运行当前文件列表。" : (isUp ? "当前无有效解析结果，请查看上方提示或检查 PDF 是否为可提取文本的档案。" : "请点击上方按钮触发分析。")}</div>`;
@@ -699,42 +715,65 @@
       const { isReport, ann, rtype } = reportMeta(c);
       const rateCheck = checks.find(x => x.id === "RATE");
 
-      const yrTag = isReport ? (ann.report_year ? `${ann.report_year} ${rtype} · ` : `${rtype} · `) : "";
+      const yrLabel = isReport ? `${ann.report_year ? ann.report_year + " " : ""}${rtype}` : "";
       if (verdictCardTitle) {
-        verdictCardTitle.textContent = isReport ? "报告期披露税率（历史证据）" : "自查三态结论";
+        verdictCardTitle.textContent = isReport ? `政策结论（${yrLabel}）` : "政策结论";
       }
-      if (isReport) {
+      const dec = c.decision || "";
+      if (dec) {
+        vCard.className = `vb dec-${dec}`;
+      } else if (isReport) {
         vCard.className = "vb " + ((ann.disclosed_rate === 15 || ann.disclosed_rate === 25) ? "reported" : "pending");
       } else {
         vCard.className = "vb " + (c.verdict === "pass" ? "pass" : (c.verdict === "fail" ? "fail" : "pending"));
       }
-      if (isReport && (ann.disclosed_rate === 15 || ann.disclosed_rate === 25)) {
-        document.getElementById("vCount").textContent = `${yrTag}本期母公司披露 ${ann.disclosed_rate}%`;
+      const vCountEl = document.getElementById("vCount");
+      if (c.decision_label) {
+        const confTag = c.decision_confidence ? ` <small class="conf-tag">置信度 ${escHtml(c.decision_confidence)}</small>` : "";
+        const probTag = (c.probability !== undefined && c.probability !== null) ? ` <small class="conf-tag">概率 ${escHtml(String(c.probability))}%</small>` : "";
+        vCountEl.innerHTML = escHtml(c.decision_label) + confTag + probTag;
       } else {
-        document.getElementById("vCount").textContent = `${yrTag}${c.verdict_label || "待运行"}`;
+        vCountEl.textContent = c.verdict_label || "待运行";
+      }
+      const vReasonEl = document.getElementById("vReason");
+      if (vReasonEl) {
+        vReasonEl.textContent = c.decision_reason || "";
+      }
+      const disqBox = document.getElementById("disqBox");
+      const disqs = Array.isArray(c.disqualifiers) ? c.disqualifiers : [];
+      if (disqBox) {
+        if ((dec === "not_eligible" || dec === "not_applicable") && disqs.length) {
+          disqBox.className = `disq-box on disq-${dec}`;
+          disqBox.innerHTML = `<strong>不能享受依据：</strong><ul>${disqs.map(d => `<li>${escHtml(d.label ? `${d.label}：${d.detail || ""}` : (d.detail || ""))}</li>`).join("")}</ul>`;
+        } else {
+          disqBox.className = "disq-box";
+          disqBox.innerHTML = "";
+        }
       }
 
       const tax = c.tax || {};
       const missList = c.missing_evidence || c.missing || [];
+      const fups = Array.isArray(c.followups) ? c.followups : missList;
       if (isReport) {
         taxCardTitle.textContent = `${rtype}利润总额`;
         document.getElementById("vTax").textContent =
           (ann.pretax_profit !== undefined && ann.pretax_profit !== null)
             ? fmtMoney(ann.pretax_profit)
             : `${rtype}未提取到利润总额`;
-        warnCardTitle.textContent = "自贸港政策资格（另列核验）";
-        document.getElementById("vWarn").textContent = ann.non_hainan
-          ? ann.non_hainan
-          : (missList.length ? `待核验（待补 ${missList.length} 项材料）` : "已核验");
         taxInputLabel.textContent = "试算应纳税所得额(元·手工)：";
       } else {
         taxCardTitle.textContent = "15% vs 25% 税额对比";
         document.getElementById("vTax").textContent =
           (tax.t15 !== undefined && tax.t15 !== null) ? `${fmtMoney(tax.t15)} vs ${fmtMoney(tax.t25)}` : "未载明所得额";
-        warnCardTitle.textContent = "待补证 / 风险项";
-        document.getElementById("vWarn").textContent =
-          missList.length ? `${missList.length} 项待补证` : (failCnt ? `${failCnt} 项不通过` : "0 项缺失");
         taxInputLabel.textContent = "试算应纳税所得额(元)：";
+      }
+      warnCardTitle.textContent = fups.length ? "建议留存备查 / 待补" : "结论支撑说明";
+      if (dec === "not_applicable" || dec === "not_eligible") {
+        document.getElementById("vWarn").textContent = c.decision_reason || "不能享受 15%";
+      } else if (fups.length) {
+        document.getElementById("vWarn").textContent = `${fups.length} 项（${fups.slice(0, 2).join("、")}${fups.length > 2 ? " 等" : ""}）`;
+      } else {
+        document.getElementById("vWarn").textContent = "无需补证";
       }
 
       if (annualStrip) {
@@ -747,8 +786,16 @@
           const revVal = ann.consolidated_revenue != null ? ann.consolidated_revenue : ann.total_revenue;
           const revTxt = revVal != null ? fmtMoney(revVal) : "未提取";
           const empTxt = ann.employees_total != null ? `${Number(ann.employees_total).toLocaleString("zh-CN")} 人` : "未提取";
-          const rateHead = ann.report_year ? `${ann.report_year} ${rtype}披露税率（历史证据）` : `${rtype}披露税率（历史证据）`;
-          const qualStrong = ann.non_hainan ? escHtml(ann.non_hainan) : `待核验（待补 ${missList.length} 项材料）`;
+          const rateHead = ann.report_year ? `${ann.report_year} ${rtype}披露税率` : `${rtype}披露税率`;
+          const revHead = ann.report_year ? `${ann.report_year} ${rtype}合并营业收入 / 员工` : `${rtype}合并营业收入 / 员工`;
+          let qualHtml = "";
+          if (dec === "not_applicable" || dec === "not_eligible") {
+            qualHtml = `<div class="ann-card-head"><span>不能享受依据</span></div><strong>${escHtml(c.decision_reason || "不能享受 15%")}</strong>`;
+          } else if (fups.length) {
+            qualHtml = `<div class="ann-card-head"><span>建议留存备查 / 待补</span></div><strong>共 ${fups.length} 项</strong><div class="ann-sub">${escHtml(fups.slice(0, 3).join("、"))}${fups.length > 3 ? " 等" : ""}</div>`;
+          } else {
+            qualHtml = `<div class="ann-card-head"><span>建议留存备查 / 待补</span></div><strong>已闭合，无需补证</strong>`;
+          }
           const revSub = ann.main_revenue_note
             ? escHtml(ann.main_revenue_note)
             : (ann.tax_expense != null ? `所得税费用：${fmtMoney(ann.tax_expense)}` : "");
@@ -760,14 +807,11 @@
                 ${rateBtn}
               </div>
               <strong>${escHtml(rateVal)}</strong>
-              <div class="ann-sub">${escHtml((rateCheck && rateCheck.detail) || `仅代表报告期母公司${rtype}披露税率`)}</div>
+              <div class="ann-sub">${escHtml((rateCheck && rateCheck.detail) || `报告期母公司${rtype}披露税率`)}</div>
             </div>
+            <div class="ann-card">${qualHtml}</div>
             <div class="ann-card">
-              <div class="ann-card-head"><span>自贸港政策资格（独立于税率）</span></div>
-              <strong>${qualStrong}</strong>
-            </div>
-            <div class="ann-card">
-              <div class="ann-card-head"><span>${escHtml(rtype)}合并营业收入 / 员工</span></div>
+              <div class="ann-card-head"><span>${escHtml(revHead)}</span></div>
               <strong>合并营收 ${escHtml(revTxt)} · 员工 ${escHtml(empTxt)}</strong>
               ${revSub ? `<div class="ann-sub">${revSub}</div>` : ""}
             </div>
@@ -786,14 +830,14 @@
 
       const blockTitle = document.getElementById("blockTitle");
       if (blockTitle) {
-        blockTitle.textContent = isReport ? `${rtype}披露与 8 项实质条件逐条核查` : "8 项核心条件逐条核查";
+        blockTitle.textContent = isReport ? `${yrLabel}证据支撑明细` : "8 项核心证据支撑明细";
       }
 
       document.getElementById("statGrid").innerHTML = [
-        [String(checks.length || 8), isReport ? "披露与核查项" : "政策核查项"],
-        [String(passCnt), "已通过项"],
-        [String(failCnt), "一票否决项"],
-        [String(missCnt || missList.length), "待补证项"]
+        [String(checks.length || 8), "支撑证据项"],
+        [String(passCnt), "已证明项"],
+        [String(failCnt), "不满足项"],
+        [String(missCnt || missList.length), "未披露/待证明项"]
       ].map(s => `<div class="stat-box"><b>${s[0]}</b><span>${s[1]}</span></div>`).join("");
 
       if (checks.length) {
@@ -806,7 +850,7 @@
             : "";
           const subHint = hasRefs
             ? `含原文坐标 ${refs.length} 处（点击裁图）`
-            : (st === "reported" ? `${rtype}已披露事实（不计入通过/否决）` : "档案未见直接条目 / 综合判定");
+            : (st === "reported" ? `${rtype}已披露事实` : "未见直接条目");
           return `
             <div class="chk-item" ${refsAttr}>
               <span class="badge badge-${escHtml(st)}" style="margin-left:0;">${escHtml(STATUS_CN[st] || st)}</span>

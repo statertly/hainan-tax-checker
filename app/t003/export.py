@@ -52,9 +52,9 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
     wb = Workbook()
     ws = wb.active
     ws.title = "三态总表"
-    headers = ["公司", "判定说明", "报告期", "母公司披露税率", "资格核验", "主营收入占比",
-               "人员（183 天）", "负面清单", "应纳税所得额", "15%税额", "25%税额",
-               "差额/风险", "适用税率"]
+    headers = ["公司", "政策结论", "置信度", "概率", "判定说明", "报告期", "母公司披露税率", "资格核验",
+               "主营收入占比", "人员（183 天）", "负面清单", "应纳税所得额", "15%税额",
+               "25%税额", "差额/风险", "适用税率"]
     ws.append(headers)
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
@@ -69,10 +69,13 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
             if "=" in detail and "%" in detail:
                 ratio = detail.split("=")[1].split("；")[0].strip()
         tax = r.get("tax") or {}
-        qualification = "待核验" if ann else STATUS_CN.get(r["verdict"], "待补证")
+        qualification = "待补" if ann else STATUS_CN.get(r["verdict"], "待补")
+        rtype = ann.get("report_type") or "年报"
         ws.append([
-            r["name"], r["verdict_label"],
-            f"{ann.get('report_year')} 年报" if ann.get("report_year") else "",
+            r["name"], r.get("decision_label", ""), r.get("decision_confidence", ""),
+            f"{r.get('probability')}%" if r.get("probability") is not None else "",
+            r["verdict_label"],
+            f"{ann.get('report_year')} {rtype}" if ann.get("report_year") else "",
             f"{ann.get('disclosed_rate')}%" if ann.get("disclosed_rate") else "",
             qualification, ratio,
             next((c["detail"] for c in r["checks"] if c["id"] == "PERSONNEL"), ""),
@@ -81,17 +84,18 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
             _money(tax.get("delta")), f"{tax.get('applied_rate', 0):.0%}" if tax else "",
         ])
         _set_text(ws.cell(row=ws.max_row, column=1), r["name"])
-        ws.cell(row=ws.max_row, column=2).fill = STATUS_FILL.get(r["verdict"], PatternFill())
+        _set_text(ws.cell(row=ws.max_row, column=2), r.get("decision_label", ""))
+        ws.cell(row=ws.max_row, column=5).fill = STATUS_FILL.get(r["verdict"], PatternFill())
         if ann.get("disclosed_rate"):
-            ws.cell(row=ws.max_row, column=4).fill = STATUS_FILL["reported"]
-    widths = [28, 24, 12, 14, 30, 14, 34, 40, 14, 14, 14, 14, 10]
+            ws.cell(row=ws.max_row, column=7).fill = STATUS_FILL["reported"]
+    widths = [28, 30, 8, 8, 24, 14, 14, 20, 14, 34, 40, 14, 14, 14, 14, 10]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
     for row in ws.iter_rows(min_row=2):
         for cell in row:
             cell.alignment = Alignment(vertical="top", wrap_text=True)
-        for cell in row[8:12]:
+        for cell in row[11:15]:
             cell.number_format = "#,##0.00"
     ws.row_dimensions[1].height = 30
 
@@ -150,7 +154,7 @@ def export_docx(results: list[dict], out_path: str) -> str:
     has_archives = any(not result.get("annual") for result in results)
     has_annual = any(result.get("basis") == "annual_report" for result in results)
     has_audit = any(result.get("basis") == "audit_report" for result in results)
-    doc.add_paragraph("本报告根据所选材料整理，供政策自查与证据核验使用。")
+    doc.add_paragraph("本报告根据所选材料自动生成。")
     if has_annual:
         doc.add_paragraph("年报部分记录母公司在所列报告期披露的税率。资格核验按可用证据另列。")
     if has_audit:
@@ -174,6 +178,15 @@ def export_docx(results: list[dict], out_path: str) -> str:
         run = p.add_run(r["verdict_label"])
         run.bold = True
         run.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
+        dp = doc.add_paragraph()
+        prob = f"，概率 {r.get('probability')}%" if r.get("probability") is not None else ""
+        dr = dp.add_run(f"政策结论：{r.get('decision_label', '')}（置信度 {r.get('decision_confidence', '')}{prob}）")
+        dr.bold = True
+        if r.get("decision_reason"):
+            doc.add_paragraph(r["decision_reason"])
+        if r.get("disqualifiers"):
+            doc.add_paragraph("不能享受依据：" + "；".join(
+                d.get("detail") or d.get("label") for d in r["disqualifiers"] if isinstance(d, dict)))
 
         table = doc.add_table(rows=1, cols=4)
         table.style = "Table Grid"

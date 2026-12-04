@@ -37,6 +37,9 @@ class AuditParserTest(unittest.TestCase):
         self.assertTrue(a["non_hainan"])
         self.assertTrue(r["refs"]["total_revenue"])
         self.assertEqual(evaluate_audit(r)["verdict"], "pending")
+        self.assertEqual(evaluate_audit(r)["decision"], "not_applicable")
+        self.assertEqual(evaluate_audit(r)["probability"], 0)
+        self.assertTrue(evaluate_audit(r)["disqualifiers"])
 
     def test_hainan_rubber(self):
         r = parse_audit_report(str(HN), "X")
@@ -48,6 +51,8 @@ class AuditParserTest(unittest.TestCase):
         self.assertEqual(a["disclosed_rate"], 15)
         self.assertTrue(r["fields"]["registered_in_hainan"])
         self.assertTrue(r["refs"]["disclosed_rate"])
+        self.assertEqual(evaluate_audit(r)["decision"], "eligible")
+        self.assertEqual(evaluate_audit(r)["probability"], 85)
 
     def test_haqi(self):
         r = parse_audit_report(str(HQ), "X")
@@ -58,6 +63,8 @@ class AuditParserTest(unittest.TestCase):
         self.assertAlmostEqual(a["tax_expense"], 4_243_024.38)
         self.assertIsNone(a["disclosed_rate"])
         self.assertTrue(r["fields"]["registered_in_hainan"])
+        self.assertEqual(evaluate_audit(r)["decision"], "likely")
+        self.assertEqual(evaluate_audit(r)["probability"], 60)
 
 
 if __name__ == "__main__":

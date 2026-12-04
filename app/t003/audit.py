@@ -13,6 +13,7 @@ import re
 import pymupdf
 
 from .annual import _lines, _num, _parent_rate, _ref, _row_value, _union_bbox, _unit_near
+from .decision import decide
 from .rules import POLICY_REFS
 
 
@@ -318,10 +319,10 @@ def evaluate_audit(parsed: dict) -> dict:
                          "需补实际经营职能与业务合同材料", refs.get("main_business")))
     checks.append(_check("ADDRESS", "注册地址与实际经营一致", "missing",
                          "需补实际经营地址与联系方式", refs.get("registered_in_hainan")))
-    label = "待核验（审计报告口径）"
+    label = "审计报告口径"
     if a.get("non_hainan"):
-        label = "待核验（非海南注册主体）"
-    return {
+        label = "非海南主体"
+    result = {
         "company_id": parsed.get("id"),
         "name": parsed.get("name"),
         "verdict": "pending",
@@ -335,3 +336,5 @@ def evaluate_audit(parsed: dict) -> dict:
         "document_type": parsed.get("document_type"),
         "annual": a,
     }
+    result.update(decide(checks, "audit_report", a))
+    return result

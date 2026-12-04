@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import math
 
+from .decision import decide
+
 POLICY_REFS = [
     "财税〔2020〕31号：海南自由贸易港企业所得税 15% 政策",
     "财税〔2025〕3号：15% 政策延续至 2027-12-31",
@@ -191,7 +193,7 @@ def evaluate_company(company: dict) -> dict:
         ],
         "note": "结论按已提供材料自查。",
     }
-    return {
+    result = {
         "company_id": company.get("id"),
         "name": company.get("name"),
         "verdict": verdict,
@@ -202,6 +204,8 @@ def evaluate_company(company: dict) -> dict:
         "policy_refs": POLICY_REFS,
         "scope": scope,
     }
+    result.update(decide(checks, "archive", None))
+    return result
 
 
 def evaluate_all(companies: list[dict]) -> list[dict]:

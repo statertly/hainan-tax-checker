@@ -11,6 +11,7 @@ import re
 
 import pymupdf
 
+from .decision import decide
 from .rules import POLICY_REFS
 
 
@@ -335,14 +336,14 @@ def evaluate_annual(parsed: dict) -> dict:
                          refs.get("address_consistent")))
 
     if rate == 25:
-        verdict, label = "pending", "待核验（年报披露母公司 25%，资格材料未逐项披露）"
+        verdict, label = "pending", "报告期披露 25%"
     elif rate == 15:
-        verdict, label = "pending", "待核验（年报披露母公司 15%，资格材料未逐项披露）"
+        verdict, label = "pending", "报告期披露 15%"
     else:
-        verdict, label = "pending", "待补证（年报未披露母公司税率）"
+        verdict, label = "pending", "未披露母公司税率"
 
     tax = None
-    return {
+    result = {
         "company_id": parsed.get("id"),
         "name": parsed.get("name"),
         "verdict": verdict,
@@ -358,3 +359,5 @@ def evaluate_annual(parsed: dict) -> dict:
         "basis": "annual_report",
         "annual": a,
     }
+    result.update(decide(checks, "annual_report", a))
+    return result
