@@ -77,10 +77,14 @@ def _parse_json(text: str) -> dict:
 
 def chat_json(system: str, user: str, timeout: float = 8.0,
               max_tokens: int = 800) -> dict[str, Any]:
+    cfg = config()
+    # JSON 抽取/复核走快模型：reasoning 模型在低 max_tokens 下会把
+    # 预算耗在 reasoning_content 上，content 为空，不能用于严格 JSON。
+    model = cfg.get("ask_model") or cfg.get("model")
     msg = chat_messages(
         [{"role": "system", "content": system},
          {"role": "user", "content": user}],
-        timeout=timeout, max_tokens=max_tokens,
+        timeout=timeout, max_tokens=max_tokens, model=model,
     )
     return _parse_json(msg.get("content") or "")
 

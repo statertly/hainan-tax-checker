@@ -151,7 +151,7 @@ def _resolve(doc_id: str):
 def _trim(d: dict) -> dict:
     keys = ("id", "title", "decision", "decision_label", "probability",
             "decision_confidence", "decision_reason", "disqualifiers", "followups",
-            "basis", "document_type", "facts", "facts_missing", "entity", "conflicts")
+            "basis", "document_type", "facts", "facts_missing", "entity", "conflicts", "review")
     out = {k: d.get(k) for k in keys if k in d}
     checks = []
     for c in d.get("checks") or []:
