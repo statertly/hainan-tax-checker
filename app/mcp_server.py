@@ -129,6 +129,13 @@ def _resolve(doc_id: str):
                 continue
             if 0 <= idx < len(paths):
                 return Path(paths[idx])
+        if doc_id.startswith("file-"):
+            try:
+                idx = int(doc_id.rsplit("-", 1)[1]) - 1
+            except (ValueError, IndexError):
+                idx = -1
+            if 0 <= idx < len(paths):
+                return Path(paths[idx])
         if doc_id in ("A", "B", "C"):
             hits = sorted(ARCHIVES.glob(f"{doc_id}-*.pdf"))
             if hits:
