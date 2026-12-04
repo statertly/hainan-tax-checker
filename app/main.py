@@ -392,7 +392,8 @@ async def api_llm_set(req: Request) -> dict:
                            str(body.get("model") or ""))
 
 
-def _ask_response(run_id: str, question: str, company_id: str) -> StreamingResponse:
+def _ask_response(run_id: str, question: str, company_id: str,
+                  history: list[dict] | None = None) -> StreamingResponse:
     rec = RUNS.get(run_id)
     if rec is None:
         raise HTTPException(status_code=404, detail=f"unknown run_id: {run_id}")
@@ -412,7 +413,7 @@ def _ask_response(run_id: str, question: str, company_id: str) -> StreamingRespo
 
         yield pack_("stage", {"name": "retrieve", "status": "done"})
         try:
-            out = await run_in_threadpool(ask_mod.answer, question, resources, _resolve_doc)
+            out = await run_in_threadpool(ask_mod.answer, question, resources, _resolve_doc, history)
         except Exception as exc:  # 问答失败不影响主流程
             yield pack_("answer", {"text": f"问答暂不可用（{type(exc).__name__}）。", "mode": "error"})
             yield pack_("citations", {"items": []})
@@ -439,8 +440,10 @@ async def api_ask(req: Request) -> StreamingResponse:
     question = str(body.get("question") or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="question is required")
+    hist = body.get("history")
+    history = [h for h in hist if isinstance(h, dict)][-6:] if isinstance(hist, list) else None
     return _ask_response(str(body.get("run_id") or "").strip(), question,
-                         str(body.get("company_id") or ""))
+                         str(body.get("company_id") or ""), history)
 
 
 @app.get("/api/ask")

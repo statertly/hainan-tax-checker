@@ -14,31 +14,17 @@
       <div class="topbar-brand">
         <span class="brand-title">海南自贸港 15% 所得税核验台</span>
         <span class="mode-badge" id="modeBadge">READY · 预设样例</span>
-        <span class="brand-sub">先排除不能享受情形，再评估可享受可能性与材料强度</span>
+        <span class="brand-sub">AI 多轮证据对话主导，结论与原文裁图按需展开</span>
       </div>
       <div class="topbar-actions">
         <button class="btn-compact" id="btnRunPreset" onclick="runPreset()">体验预设样例</button>
-        <button class="btn-xs" id="btnToggleTech" onclick="toggleTraceModal()">运行日志 ▾</button>
+        <button class="btn-compact" id="btnToggleEvidence" onclick="toggleEvidenceDrawer()">📋 结论与证据 ▸</button>
+        <button class="btn-compact" id="btnSettingsGear" onclick="toggleSettingsModal(true)" title="模型、MCP 接入与运行状态设置">⚙️ 设置</button>
       </div>
     </header>
 
-    <!-- 折叠的技术与运行日志抽屉（默认收起，按需查看） -->
-    <section class="tech-drawer" id="techDrawer" aria-label="运行参数与实时日志">
-      <div class="tech-controls">
-        <label for="noteInput">核查备注：</label>
-        <input id="noteInput" type="text" placeholder="可选备注（如：核验 2026 年度自查申报条件）" value="核验企业海南 15% 企业所得税适用性与 15%/25% 税额差异" />
-      </div>
-      <div class="steps-inline">
-        <span class="st-tag st-accent" id="stageTag1">1. 档案 PDF 解析</span>
-        <span class="st-tag st-accent" id="stageTag2">2. 规则与税额判定</span>
-        <span class="st-tag st-accent" id="stageTag3">3. 报告导出</span>
-        <span class="sse-info" id="sseInfo">等待操作（可上传真实 PDF 或运行预设样例）</span>
-      </div>
-      <div id="traceStrip" class="trace-strip">尚无实时事件，运行后可查看 SSE 日志</div>
-    </section>
-
-    <!-- 双栏工作台：左侧文件与企业列表 + 右侧主结论区 -->
-    <div class="workspace">
+    <!-- 三区对话优先工作台：左侧文件与企业 + 中间 LLM 多轮对话主角 + 右侧可折叠结论/证据面板 -->
+    <div class="workspace" id="workspaceRoot">
       <!-- 左栏：上传 + 极简企业列表 -->
       <aside class="panel sidebar-panel" aria-label="文件上传与企业列表">
         <div class="side-block">
@@ -73,8 +59,8 @@
         </div>
       </aside>
 
-      <!-- 右栏：主结论区 + 直接下载 + 按需折叠明细 -->
-      <main class="panel main-panel" aria-label="主结论与详情">
+      <!-- 中央主区：LLM 多轮对话主角 + 底部宽输入框 -->
+      <main class="panel main-panel" aria-label="AI 证据对话工作区">
         <div class="main-head">
           <div class="main-title-wrap">
             <h1 id="mainHeading">A · 海风热带精深加工有限公司</h1>
@@ -85,9 +71,89 @@
           </div>
         </div>
 
-        <div class="main-body">
+        <div class="chat-main-body">
           <!-- 仅在存在告警/跳过提示时显示 -->
           <div class="scope-banner" id="scopeBanner"></div>
+
+          <!-- 单行精简结论条（不抢首屏空间，点击可展开右侧完整结论与证据面板） -->
+          <div class="compact-verdict-bar" id="compactVerdictBar">
+            <div class="compact-verdict-left">
+              <span class="compact-verdict-label" id="compactVerdictLabel">待运行 · 请选择企业或点击「体验预设样例」</span>
+              <span class="compact-verdict-sub" id="compactVerdictReason"></span>
+            </div>
+            <button type="button" class="btn-xs" id="btnOpenEvidenceInline" onclick="toggleEvidenceDrawer(true)">展开结论卡与证据 ▸</button>
+          </div>
+
+          <!-- 核心对话流区 -->
+          <section class="ask-section" id="askSection" aria-label="AI 多轮证据对话">
+            <div class="ask-top-row">
+              <span class="ask-title">
+                AI 证据对话
+                <span class="badge badge-ai" style="margin-left:0;">附页码裁图</span>
+                <button type="button" class="llm-config-hint" id="askConfigHint" onclick="toggleSettingsModal(true)">未配置模型，当前为模板回答</button>
+              </span>
+              <button type="button" class="btn-xs" id="btnClearChat" onclick="clearAskBox()">清空本家对话</button>
+            </div>
+
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-empty" id="chatEmpty">
+                <div class="chat-empty-title">围绕当前核验企业直接提问</div>
+                <div class="chat-empty-sub">支持多轮追问（自动携带最近 6 轮上下文），每轮均重新核验原文引用与坐标裁图</div>
+                <div class="ask-quick-pills">
+                  <button type="button" class="ask-pill" onclick="quickAsk('为什么不能享受 15%？或当前结论的核心依据是什么？')">为什么不能享受？</button>
+                  <button type="button" class="ask-pill" onclick="quickAsk('税率依据在哪一页？请附原文页码')">税率依据在哪页？</button>
+                  <button type="button" class="ask-pill" onclick="quickAsk('还缺什么材料需要补充？')">还缺什么材料？</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 兼容读取锚点（同步最新一轮回答、状态与引用） -->
+            <div class="ask-result" id="askResultBox" aria-hidden="true">
+              <div class="ask-status" id="askStatus"></div>
+              <div class="ask-answer" id="askAnswer"></div>
+              <div class="ask-citations" id="askCitations"></div>
+            </div>
+
+            <div class="chat-composer">
+              <div class="ask-input-row">
+                <textarea id="askInput" rows="2" placeholder="输入问题继续追问当前企业材料（Enter 发送，Shift+Enter 换行）…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();runAsk();}"></textarea>
+                <button type="button" class="primary btn-compact" id="btnAsk" onclick="runAsk()">发送</button>
+              </div>
+              <div class="composer-foot">
+                <span class="side-hint" id="askInlineStatus">点击回答下方引用标签即可在右侧展开 PDF 原文裁图</span>
+                <div class="composer-actions">
+                  <button type="button" class="btn-xs" onclick="quickAsk('税率依据在哪一页？请附原文页码')">查税率页码</button>
+                  <button type="button" class="btn-xs" onclick="quickAsk('还缺什么材料需要补充？')">查缺项材料</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- 右栏：默认收起，点击引用 chip 或右上「结论与证据」展开 -->
+      <aside class="panel evidence-panel" id="evidenceDrawer" aria-label="结论与证据面板">
+        <div class="evidence-head">
+          <span class="evidence-head-title">结论与证据面板</span>
+          <button type="button" class="btn-xs" id="btnCloseEvidence" onclick="toggleEvidenceDrawer(false)">✕ 收起</button>
+        </div>
+        <div class="evidence-body">
+          <!-- 按需展开的 PDF 原文裁图框（点击任意引用 chip 或 P.N 溯源自动展开） -->
+          <div class="proof-box" id="proofBox">
+            <div class="proof-head">
+              <span class="proof-title">📄 PDF 原文切片定位</span>
+              <button class="btn-xs" type="button" onclick="clearProofDisplay()">✕ 收起</button>
+            </div>
+            <div class="proof-text" id="proofText">点击引用 chip 或核查明细中的「P.N 溯源」即可裁取原文切片。</div>
+            <div class="source-preview">
+              <img id="sourceImg" class="source-img" alt="原文切片" />
+              <div id="sourceMeta" class="source-meta"></div>
+            </div>
+            <details class="mini-tech-details">
+              <summary>查看裁图接口参数</summary>
+              <code id="proofApi">GET /api/source?doc_id=A&amp;page=1&amp;bbox=...</code>
+            </details>
+          </div>
 
           <!-- 核心政策结论卡 -->
           <section class="verdict-hero" id="verdictCard">
@@ -102,7 +168,7 @@
           <!-- 排除依据框（仅 not_eligible / not_applicable 显示） -->
           <div class="disq-box" id="disqBox"></div>
 
-          <!-- 待确认项公开补证面板（仅非一票否决且存在 missing 项时自动触发） -->
+          <!-- 待确认项公开补证面板 -->
           <section class="sup-box" id="supplementBox" aria-label="公开渠道自动补证">
             <div class="sup-head">
               <span class="sup-status" id="supplementStatus">还有下文：等待补证检索</span>
@@ -112,8 +178,8 @@
             <div class="sup-links" id="supplementLinks"></div>
           </section>
 
-          <!-- fact_v1 企业多源事实与历史冲突对照卡（仅在合并核验结果存在多源 facts 或冲突时自动展示） -->
-          <section class="facts-box" id="factsBox" aria-label="多源事实与时效核对">
+          <!-- 多源已核验事实卡（不展示原始外部抓取字段或品牌外链） -->
+          <section class="facts-box" id="factsBox" aria-label="已核验事实与时效核对">
             <div class="facts-head">
               <div class="facts-entity" id="factsEntityBar"></div>
               <button type="button" class="btn-xs" id="btnCloseFacts" onclick="closeFactsBox()">✕ 收起</button>
@@ -122,7 +188,7 @@
             <div class="facts-grid" id="factsRows"></div>
           </section>
 
-          <!-- 3 项关键事实摘要（单行去重，无冗余） -->
+          <!-- 3 项关键事实摘要 -->
           <div class="kpi-grid" id="annualStrip">
             <div class="kpi-card" id="kpiCard1">
               <div class="kpi-head"><span id="kpi1Title">条件核查概览</span><span id="kpi1Action"></span></div>
@@ -141,44 +207,7 @@
             </div>
           </div>
 
-          <!-- 轻量 AI 证据问答（仅在提问后展开结果与可点击裁图引用，不影响首屏极简结构） -->
-          <section class="ask-section" id="askSection" aria-label="AI 证据问答">
-            <div class="ask-top-row">
-              <span class="ask-title">AI 证据问答 <span class="badge badge-ai" style="margin-left:0;">附页码裁图</span> <span class="llm-config-hint" id="askConfigHint">未配置模型，当前为模板回答</span></span>
-              <div class="ask-quick-pills">
-                <button type="button" class="ask-pill" onclick="quickAsk('为什么得出当前结论？请附原文页码')">为什么得出当前结论？</button>
-                <button type="button" class="ask-pill" onclick="quickAsk('还有哪些材料需要补充？')">还需补充哪些材料？</button>
-              </div>
-            </div>
-            <div class="ask-input-row">
-              <input id="askInput" type="text" placeholder="针对当前企业材料提问（如：为什么不能享受 15%？）" onkeydown="if(event.key==='Enter'){event.preventDefault();runAsk();}" />
-              <button type="button" class="primary btn-compact" id="btnAsk" onclick="runAsk()">提问</button>
-            </div>
-            <div class="ask-result" id="askResultBox">
-              <div class="ask-status" id="askStatus"></div>
-              <div class="ask-answer" id="askAnswer"></div>
-              <div class="ask-citations" id="askCitations"></div>
-            </div>
-          </section>
-
-          <!-- 按需展开的 PDF 原文裁图框（点击任意 P.N 溯源/税率原文自动展开） -->
-          <div class="proof-box" id="proofBox">
-            <div class="proof-head">
-              <span class="proof-title">📄 PDF 原文切片定位</span>
-              <button class="btn-xs" type="button" onclick="clearProofDisplay()">✕ 收起</button>
-            </div>
-            <div class="proof-text" id="proofText">点击「P.N 税率原文」或核查明细中的「P.N 溯源」即可裁取原文切片。</div>
-            <div class="source-preview">
-              <img id="sourceImg" class="source-img" alt="原文切片" />
-              <div id="sourceMeta" class="source-meta"></div>
-            </div>
-            <details class="mini-tech-details">
-              <summary>查看裁图接口参数</summary>
-              <code id="proofApi">GET /api/source?doc_id=A&amp;page=1&amp;bbox=...</code>
-            </details>
-          </div>
-
-          <!-- 第二层：折叠按需展开细节（降认知负荷，信息零丢失） -->
+          <!-- 折叠核查明细与辅助试算 -->
           <div class="detail-stack">
             <details class="detail-section" id="detailsChecks">
               <summary>
@@ -239,75 +268,107 @@
                 </ul>
               </div>
             </details>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
 
-            <details class="detail-section" id="detailsLlmSettings">
-              <summary>
-                <span>模型接口设置（BYOK · 可选）</span>
-                <span class="summary-meta">
-                  <span id="llmStatusMeta">未配置 · 当前为模板回答</span>
-                  <span class="summary-chevron">▾</span>
-                </span>
-              </summary>
-              <div class="detail-body">
-                <div class="llm-form-grid">
-                  <div class="llm-field">
-                    <label for="llmBaseUrl">接口地址 (Base URL)</label>
-                    <input id="llmBaseUrl" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" />
-                  </div>
-                  <div class="llm-field">
-                    <label for="llmModelSelect">模型名称 (Model · 下拉推荐或手填)</label>
-                    <div class="llm-model-combo">
-                      <select id="llmModelSelect" onchange="onSelectLlmModel(this.value)">
-                        <option value="deepseek-v4.1-flash-1017">推荐 · deepseek-v4.1-flash-1017</option>
-                        <option value="__custom__">自定义手填…</option>
-                      </select>
-                      <input id="llmModel" type="text" placeholder="deepseek-v4.1-flash-1017" oninput="syncLlmModelSelect(this.value)" autocomplete="off" />
-                    </div>
-                  </div>
-                  <div class="llm-field">
-                    <label for="llmApiKey">API Key（本地保存 · 不回传明文）</label>
-                    <input id="llmApiKey" type="password" placeholder="未填写时自动使用模板核验回答" autocomplete="off" />
-                  </div>
-                  <div class="llm-field">
-                    <label for="llmAskModel">问答与补证快模型 (ask_model · 只读)</label>
-                    <input id="llmAskModel" type="text" readonly value="qwen-flash-2025-07-28" title="问答与待确认项公开补证总结默认使用快模型" />
-                  </div>
-                </div>
-                <div class="llm-actions">
-                  <button type="button" class="primary btn-compact" id="btnSaveLlm" onclick="saveLlmSettings()">保存设置</button>
-                  <button type="button" class="btn-compact" id="btnTestLlm" onclick="testLlmSettings()">测试连接</button>
-                  <span class="conf-tag" id="llmKeyMaskBadge">未配置密钥</span>
-                  <span class="llm-msg" id="llmMsg">未配置密钥时问答区仍会给出基于原文页码的模板回答。</span>
-                </div>
-                <details class="mini-tech-details" ontoggle="if(this.open) loadSupplementPrompt()">
-                  <summary>查看补证检索 Prompt 与公开来源手册</summary>
-                  <pre class="prompt-pre" id="supplementPromptPre">展开加载中…</pre>
-                </details>
+  <!-- 经典⚙️设置弹窗：收纳运行状态、模型 BYOK、Agent/MCP 接入与运行日志 -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" onclick="if(event.target===this) toggleSettingsModal(false)">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h2 id="settingsModalTitle">⚙️ 系统设置（模型 / MCP / 状态）</h2>
+        <button type="button" class="btn-xs" id="btnCloseSettings" onclick="toggleSettingsModal(false)">✕ 关闭</button>
+      </div>
+      <div class="modal-body">
+        <!-- 系统运行状态（中性口径，不暴露外部数据源品牌与凭据） -->
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-title">系统与数据源状态</span>
+          </div>
+          <div class="status-grid">
+            <div class="status-pill-card">
+              <div class="status-pill-label">问答推理状态</div>
+              <div class="status-pill-val" id="settingModeStatus">离线 / 模板模式</div>
+            </div>
+            <div class="status-pill-card">
+              <div class="status-pill-label">企业事实源</div>
+              <div class="status-pill-val" id="settingFactStatus">待暖机 / 本地离线</div>
+            </div>
+            <div class="status-pill-card">
+              <div class="status-pill-label">协议传输</div>
+              <div class="status-pill-val" id="settingServiceStatus">HTTP + SSE + MCP 就绪</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 模型与推理设置（凭据仅由本地运行时加载，不在网页提供密钥输入） -->
+        <details class="detail-section" id="detailsLlmSettings" open>
+          <summary>
+            <span>模型与推理配置</span>
+            <span class="summary-meta">
+              <span id="llmStatusMeta">未配置 · 当前为模板回答</span>
+              <span class="summary-chevron">▾</span>
+            </span>
+          </summary>
+          <div class="detail-body">
+            <div class="llm-form-grid">
+              <div class="llm-field">
+                <label for="llmBaseUrl">接口地址 (Base URL)</label>
+                <input id="llmBaseUrl" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" />
               </div>
+              <div class="llm-field">
+                <label for="llmModelSelect">模型名称 (Model · 下拉推荐或手填)</label>
+                <div class="llm-model-combo">
+                  <select id="llmModelSelect" onchange="onSelectLlmModel(this.value)">
+                    <option value="deepseek-v4.1-flash-1017">推荐 · deepseek-v4.1-flash-1017</option>
+                    <option value="__custom__">自定义手填…</option>
+                  </select>
+                  <input id="llmModel" type="text" placeholder="deepseek-v4.1-flash-1017" oninput="syncLlmModelSelect(this.value)" autocomplete="off" />
+                </div>
+              </div>
+              <div class="llm-field">
+                <label for="llmAskModel">问答与补证快模型 (ask_model · 只读)</label>
+                <input id="llmAskModel" type="text" readonly value="qwen-flash-2025-07-28" title="问答与待确认项公开补证总结默认使用快模型" />
+              </div>
+            </div>
+            <div class="llm-actions">
+              <button type="button" class="primary btn-compact" id="btnSaveLlm" onclick="saveLlmSettings()">保存配置</button>
+              <button type="button" class="btn-compact" id="btnTestLlm" onclick="testLlmSettings()">测试连接</button>
+              <span class="conf-tag" id="llmKeyMaskBadge">未检测到本地凭据</span>
+              <span class="llm-msg" id="llmMsg">凭据仅由本地运行时读取，网页端只展示脱敏状态；未配置时自动使用模板核验回答。</span>
+            </div>
+            <details class="mini-tech-details" ontoggle="if(this.open) loadSupplementPrompt()">
+              <summary>查看补证检索 Prompt 与公开来源手册</summary>
+              <pre class="prompt-pre" id="supplementPromptPre">展开加载中…</pre>
             </details>
+          </div>
+        </details>
 
-            <details class="detail-section" id="detailsMcp">
-              <summary>
-                <span>Agent / MCP 协议接入（5 工具 · stdio / HTTP）</span>
-                <span class="summary-meta">
-                  <span id="mcpStatusMeta">POST /mcp + stdio 就绪</span>
-                  <span class="summary-chevron">▾</span>
-                </span>
-              </summary>
-              <div class="detail-body">
-                <div class="mcp-tools-list">
-                  <div class="mcp-tool-card"><code>check_file(paths, year?)</code><div class="mcp-tool-desc">实体锚定后并行执行多源事实、PDF 与 AI 抽取并汇合规则裁决</div></div>
-                  <div class="mcp-tool-card"><code>verify_company(name, year?)</code><div class="mcp-tool-desc">仅由 Agent / MCP 调用：读取企业多源事实层（fact_v1）</div></div>
-                  <div class="mcp-tool-card"><code>ask(run_ref, question)</code><div class="mcp-tool-desc">基于核验证据回答问题并附带可定位引用</div></div>
-                  <div class="mcp-tool-card"><code>supplement(run_ref, company_id?)</code><div class="mcp-tool-desc">对待确认项查公开渠道，不下结论</div></div>
-                  <div class="mcp-tool-card"><code>export(run_ref, kind)</code><div class="mcp-tool-desc">导出 XLSX / DOCX 台账路径</div></div>
-                </div>
-                <div class="llm-actions" style="margin-bottom:8px;">
-                  <button type="button" class="btn-compact" id="btnTestMcp" onclick="testMcpTools()">测试 MCP 握手 (tools/list)</button>
-                  <button type="button" class="btn-compact" id="btnCopyMcpJson" onclick="copyMcpJson()">复制 mcp.json</button>
-                  <span class="llm-msg" id="mcpTestMsg">只做协议握手与工具清单校验，不消耗积分。</span>
-                </div>
-                <pre class="prompt-pre" id="mcpJsonPre">{
+        <!-- Agent / MCP 协议接入 -->
+        <details class="detail-section" id="detailsMcp">
+          <summary>
+            <span>Agent / MCP 协议接入（5 工具 · stdio / HTTP）</span>
+            <span class="summary-meta">
+              <span id="mcpStatusMeta">POST /mcp + stdio 就绪</span>
+              <span class="summary-chevron">▾</span>
+            </span>
+          </summary>
+          <div class="detail-body">
+            <div class="mcp-tools-list">
+              <div class="mcp-tool-card"><code>check_file(paths, year?)</code><div class="mcp-tool-desc">实体锚定后并行执行多源事实、PDF 与 AI 抽取并汇合规则裁决</div></div>
+              <div class="mcp-tool-card"><code>verify_company(name, year?)</code><div class="mcp-tool-desc">仅由 Agent / MCP 调用：读取企业多源事实层（fact_v1）</div></div>
+              <div class="mcp-tool-card"><code>ask(run_ref, question)</code><div class="mcp-tool-desc">基于核验证据回答问题并附带可定位引用</div></div>
+              <div class="mcp-tool-card"><code>supplement(run_ref, company_id?)</code><div class="mcp-tool-desc">对待确认项查公开渠道，不下结论</div></div>
+              <div class="mcp-tool-card"><code>export(run_ref, kind)</code><div class="mcp-tool-desc">导出 XLSX / DOCX 台账路径</div></div>
+            </div>
+            <div class="llm-actions" style="margin-bottom:8px;">
+              <button type="button" class="btn-compact" id="btnTestMcp" onclick="testMcpTools()">测试 MCP 握手 (tools/list)</button>
+              <button type="button" class="btn-compact" id="btnCopyMcpJson" onclick="copyMcpJson()">复制 mcp.json</button>
+              <span class="llm-msg" id="mcpTestMsg">只做协议握手与工具清单校验，不消耗积分。</span>
+            </div>
+            <pre class="prompt-pre" id="mcpJsonPre">{
   "mcpServers": {
     "t003-verifier": {
       "command": "python",
@@ -316,11 +377,30 @@
     }
   }
 }</pre>
-              </div>
-            </details>
           </div>
+        </details>
+
+        <!-- 核查备注与 SSE 运行日志 -->
+        <div class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-title">核查备注与运行日志</span>
+            <button class="btn-xs" id="btnToggleTech" onclick="toggleTraceModal()">展开/收起日志</button>
+          </div>
+          <section class="tech-drawer open" id="techDrawer" aria-label="运行参数与实时日志">
+            <div class="tech-controls">
+              <label for="noteInput">核查备注：</label>
+              <input id="noteInput" type="text" placeholder="可选备注（如：核验 2026 年度自查申报条件）" value="核验企业海南 15% 企业所得税适用性与 15%/25% 税额差异" />
+            </div>
+            <div class="steps-inline">
+              <span class="st-tag st-accent" id="stageTag1">1. 档案 PDF 解析</span>
+              <span class="st-tag st-accent" id="stageTag2">2. 规则与税额判定</span>
+              <span class="st-tag st-accent" id="stageTag3">3. 报告导出</span>
+              <span class="sse-info" id="sseInfo">等待操作（可上传真实 PDF 或运行预设样例）</span>
+            </div>
+            <div id="traceStrip" class="trace-strip">尚无实时事件，运行后可查看 SSE 日志</div>
+          </section>
         </div>
-      </main>
+      </div>
     </div>
   </div>
 
@@ -391,6 +471,49 @@
     let isMockMode = (window.CL && window.CL.MODE === "mock");
     let supplementCache = {};
     let supplementSeq = 0;
+    let chatSessions = {};
+
+    function chatSessionKey() {
+      return `${curRunId || activeRunId || "preset"}:${curCase || "_"}`;
+    }
+
+    function toggleEvidenceDrawer(force) {
+      const ws = document.getElementById("workspaceRoot");
+      const dr = document.getElementById("evidenceDrawer");
+      const btn = document.getElementById("btnToggleEvidence");
+      const inlineBtn = document.getElementById("btnOpenEvidenceInline");
+      if (!dr) return;
+      const open = typeof force === "boolean" ? force : !dr.classList.contains("open");
+      dr.classList.toggle("open", open);
+      if (ws) ws.classList.toggle("with-evidence", open);
+      if (btn) btn.textContent = open ? "📋 收起证据 ▾" : "📋 结论与证据 ▸";
+      if (inlineBtn) inlineBtn.textContent = open ? "收起右侧面板 ▾" : "展开结论卡与证据 ▸";
+    }
+
+    function syncRuntimeStatusPills(llmData) {
+      const modeEl = document.getElementById("settingModeStatus");
+      const factEl = document.getElementById("settingFactStatus");
+      if (modeEl && llmData !== undefined) {
+        modeEl.textContent = (llmData && llmData.has_key)
+          ? `在线模型 · ${llmData.model || "已配置"}`
+          : "离线 / 模板模式";
+      }
+      if (factEl) {
+        const c = curCase ? resultsById[curCase] : null;
+        const factCount = c && c.facts ? normalizeFactsList(c.facts).length : 0;
+        factEl.textContent = factCount > 0
+          ? `缓存命中（已关联 ${factCount} 条核验事实）`
+          : "待暖机 / 本地离线（不联网）";
+      }
+    }
+
+    function toggleSettingsModal(force) {
+      const modal = document.getElementById("settingsModal");
+      if (!modal) return;
+      const open = typeof force === "boolean" ? force : !modal.classList.contains("open");
+      modal.classList.toggle("open", open);
+      if (open) syncRuntimeStatusPills();
+    }
 
     function escHtml(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -583,6 +706,7 @@
       noticeList = [];
       supplementCache = {};
       supplementSeq += 1;
+      chatSessions = {};
       clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
@@ -815,6 +939,7 @@
     }
 
     function openChecksSection(mode) {
+      toggleEvidenceDrawer(true);
       const det = document.getElementById("detailsChecks");
       if (det) det.open = true;
       if (mode) {
@@ -857,6 +982,13 @@
           : (awaitingReupload ? (stagedFiles.length ? "请点击左侧「用这些文件分析」" : "请拖入 PDF 或点击右上「体验预设样例」") : "解析中 / 等待结果");
         document.getElementById("vReason").textContent = "";
         document.getElementById("vMetricNote").textContent = "";
+        const cvBar = document.getElementById("compactVerdictBar");
+        if (cvBar) cvBar.className = "compact-verdict-bar";
+        const cvLbl = document.getElementById("compactVerdictLabel");
+        if (cvLbl) cvLbl.textContent = document.getElementById("vCount").textContent;
+        const cvSub = document.getElementById("compactVerdictReason");
+        if (cvSub) cvSub.textContent = "";
+        syncRuntimeStatusPills();
         const dBox = document.getElementById("disqBox");
         dBox.className = "disq-box";
         dBox.innerHTML = "";
@@ -927,6 +1059,16 @@
       document.getElementById("vMetricNote").textContent = c.decision_label
         ? "可享受可能性按现有材料估算；证据强度指支撑该判断的材料强度。"
         : "";
+      const cvBar = document.getElementById("compactVerdictBar");
+      if (cvBar) cvBar.className = "compact-verdict-bar" + (dec ? ` dec-${dec}` : "");
+      const cvLbl = document.getElementById("compactVerdictLabel");
+      if (cvLbl) {
+        const lbl = c.decision_label || c.verdict_label || "待运行";
+        const pct = (c.probability !== undefined && c.probability !== null) ? ` · 可享受可能性 ${c.probability}%` : "";
+        cvLbl.textContent = `${lbl}${pct}`;
+      }
+      const cvSub = document.getElementById("compactVerdictReason");
+      if (cvSub) cvSub.textContent = c.decision_reason || "";
 
       const disqBox = document.getElementById("disqBox");
       const disqs = Array.isArray(c.disqualifiers) ? c.disqualifiers : [];
@@ -1104,6 +1246,8 @@
       }
       renderFactsBox();
       renderSupplementBox();
+      renderChatStream();
+      syncRuntimeStatusPills();
     }
 
     const SOURCE_META = {
@@ -1567,8 +1711,7 @@
 
     function pickCase(k) {
       curCase = k;
-      clearAskBox();
-      clearProofDisplay(`已切换至 ${k}，点击任意「P.N 税率原文」或核查明细中的「P.N 溯源」即可裁图。`);
+      clearProofDisplay(`已切换至 ${k}，点击回答中的引用标签或明细「P.N 溯源」即可裁图。`);
       renderCase();
       maybeRunSupplement();
     }
@@ -1580,29 +1723,10 @@
 
     let askSeq = 0;
 
-    function clearAskBox() {
-      askSeq += 1;
-      const aiMsg = document.getElementById("aiExtractMsg");
-      if (aiMsg) aiMsg.textContent = "";
-      const box = document.getElementById("askResultBox");
-      const st = document.getElementById("askStatus");
-      const ans = document.getElementById("askAnswer");
-      const cits = document.getElementById("askCitations");
-      if (box) box.classList.remove("open");
-      if (st) { st.textContent = ""; st.className = "ask-status"; }
-      if (ans) ans.textContent = "";
-      if (cits) cits.innerHTML = "";
-    }
-
-    function renderAskCitations(list) {
-      const box = document.getElementById("askCitations");
-      if (!box) return;
+    function buildCitationChipsHtml(list) {
       const items = Array.isArray(list) ? list : [];
-      if (!items.length) {
-        box.innerHTML = "";
-        return;
-      }
-      box.innerHTML = items.map(c => {
+      if (!items.length) return "";
+      return items.map(c => {
         const page = c.page || "?";
         const quote = String(c.quote || c.text || "").trim();
         const shortQuote = quote.length > 26 ? quote.slice(0, 26) + "…" : quote;
@@ -1616,6 +1740,76 @@
       }).join("");
     }
 
+    function renderAskCitations(list) {
+      const box = document.getElementById("askCitations");
+      if (box) box.innerHTML = buildCitationChipsHtml(list);
+    }
+
+    function syncCompatAskMirrors(turn) {
+      const box = document.getElementById("askResultBox");
+      const st = document.getElementById("askStatus");
+      const ans = document.getElementById("askAnswer");
+      const cits = document.getElementById("askCitations");
+      if (!turn) {
+        if (box) box.classList.remove("open");
+        if (st) { st.textContent = ""; st.className = "ask-status"; }
+        if (ans) ans.textContent = "";
+        if (cits) cits.innerHTML = "";
+        return;
+      }
+      if (box) box.classList.add("open");
+      if (st) {
+        st.textContent = turn.statusText || "";
+        st.className = "ask-status" + (turn.isError ? " is-error" : "");
+      }
+      if (ans) ans.textContent = turn.content || "";
+      if (cits) cits.innerHTML = buildCitationChipsHtml(turn.citations);
+    }
+
+    function renderChatStream() {
+      const wrap = document.getElementById("chatMessages");
+      const emptyEl = document.getElementById("chatEmpty");
+      if (!wrap) return;
+      const key = chatSessionKey();
+      const turns = chatSessions[key] || [];
+      wrap.querySelectorAll(".chat-msg").forEach(n => n.remove());
+      if (!turns.length) {
+        if (emptyEl) emptyEl.style.display = "block";
+        syncCompatAskMirrors(null);
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = "none";
+      const frag = document.createDocumentFragment();
+      turns.forEach(t => {
+        const div = document.createElement("div");
+        div.className = `chat-msg ${t.role === "user" ? "is-user" : "is-assistant"}`;
+        if (t.role === "user") {
+          div.innerHTML = `<div class="chat-bubble">${escHtml(t.content)}</div>`;
+        } else {
+          const stCls = t.isError ? "chat-meta ask-status is-error" : "chat-meta";
+          const citsHtml = buildCitationChipsHtml(t.citations);
+          div.innerHTML = `
+            <div class="${stCls}">${escHtml(t.statusText || "AI 证据核验回答")}</div>
+            <div class="chat-bubble">${escHtml(t.content || (t.isError ? "提问未完成" : "正在核验…"))}</div>
+            ${citsHtml ? `<div class="ask-citations">${citsHtml}</div>` : ""}
+          `;
+        }
+        frag.appendChild(div);
+      });
+      wrap.appendChild(frag);
+      wrap.scrollTop = wrap.scrollHeight;
+      const lastAssist = [...turns].reverse().find(t => t.role === "assistant");
+      syncCompatAskMirrors(lastAssist || null);
+    }
+
+    function clearAskBox() {
+      askSeq += 1;
+      const aiMsg = document.getElementById("aiExtractMsg");
+      if (aiMsg) aiMsg.textContent = "";
+      delete chatSessions[chatSessionKey()];
+      renderChatStream();
+    }
+
     function quickAsk(q) {
       const inp = document.getElementById("askInput");
       if (inp) inp.value = q;
@@ -1625,62 +1819,65 @@
     async function runAsk() {
       const inp = document.getElementById("askInput");
       const q = (inp ? inp.value : "").trim();
-      const box = document.getElementById("askResultBox");
-      const st = document.getElementById("askStatus");
-      const ans = document.getElementById("askAnswer");
-      const cits = document.getElementById("askCitations");
+      const inlineSt = document.getElementById("askInlineStatus");
       if (!q) {
-        if (box) box.classList.add("open");
-        if (st) { st.textContent = "请输入要询问的问题"; st.className = "ask-status is-error"; }
+        if (inlineSt) inlineSt.textContent = "请输入要询问的问题";
         return;
       }
       const rid = curRunId || activeRunId;
       if (!rid) {
-        if (box) box.classList.add("open");
-        if (st) { st.textContent = "请先运行「体验预设样例」或「用这些文件分析」，完成后即可基于本次档案提问"; st.className = "ask-status is-error"; }
+        if (inlineSt) inlineSt.textContent = "请先运行「体验预设样例」或「用这些文件分析」，完成后即可开始对话";
         return;
       }
-      const mySeq = ++askSeq;
-      if (box) box.classList.add("open");
-      if (st) { st.textContent = "正在检索当前企业已抽取材料与原文页…"; st.className = "ask-status"; }
-      if (ans) ans.textContent = "";
-      if (cits) cits.innerHTML = "";
+      const key = chatSessionKey();
+      const turns = chatSessions[key] ? [...chatSessions[key]] : [];
+      const historyPayload = turns
+        .filter(t => (t.role === "user" || t.role === "assistant") && t.content && !t.isError)
+        .slice(-6)
+        .map(t => ({ role: t.role, content: t.content }));
 
+      const userTurn = { role: "user", content: q };
+      const assistTurn = { role: "assistant", content: "", statusText: "正在检索当前企业已抽取材料与原文页…", citations: [], isError: false };
+      turns.push(userTurn, assistTurn);
+      chatSessions[key] = turns;
+      if (inp) inp.value = "";
+      renderChatStream();
+      if (inlineSt) inlineSt.textContent = "点击回答下方引用标签即可在右侧展开 PDF 原文裁图";
+
+      const mySeq = ++askSeq;
       const handleEvent = (evName, payload) => {
         if (mySeq !== askSeq) return;
         const d = payload || {};
         if (evName === "stage") {
           const toolTxt = d.tool ? ` · ${d.tool}` : "";
-          st.textContent = `检索与核验 (${d.step || "?"}${toolTxt})：${d.status || d.name || "运行中"}`;
+          assistTurn.statusText = `检索与核验 (${d.step || "?"}${toolTxt})：${d.status || d.name || "运行中"}`;
         } else if (evName === "answer") {
           const txt = typeof d === "string" ? d : (d.text ?? d.answer ?? d.delta ?? "");
-          if (d.delta && !d.text && !d.answer) {
-            ans.textContent += txt;
-          } else if (txt) {
-            ans.textContent = txt;
-          }
-          if (Array.isArray(d.citations)) renderAskCitations(d.citations);
+          if (d.delta && !d.text && !d.answer) assistTurn.content += txt;
+          else if (txt) assistTurn.content = txt;
+          if (Array.isArray(d.citations)) assistTurn.citations = d.citations;
         } else if (evName === "citations") {
           const arr = Array.isArray(d) ? d : (d.citations || d.items || []);
-          renderAskCitations(arr);
+          assistTurn.citations = arr;
         } else if (evName === "error") {
-          st.textContent = d.message || d.detail || "提问失败";
-          st.className = "ask-status is-error";
+          assistTurn.statusText = d.message || d.detail || "提问失败";
+          assistTurn.isError = true;
         } else if (evName === "done") {
-          if (d.answer && !ans.textContent) ans.textContent = d.answer;
-          if (Array.isArray(d.citations)) renderAskCitations(d.citations);
+          if (d.answer && !assistTurn.content) assistTurn.content = d.answer;
+          if (Array.isArray(d.citations)) assistTurn.citations = d.citations;
           const msTxt = d.latency_ms ? `${d.latency_ms}ms` : (d.elapsed_ms ? `${d.elapsed_ms}ms` : "");
-          st.textContent = (d.mode === "fallback" || d.mode === "template")
+          assistTurn.statusText = (d.mode === "fallback" || d.mode === "template")
             ? `已基于本次核验原文作答（模板模式${msTxt ? ` · ${msTxt}` : ""}）`
             : `已核验原文作答${msTxt ? ` (${msTxt})` : ""}`;
         }
+        renderChatStream();
       };
 
       try {
         const resp = await fetch("/api/ask", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ run_id: rid, company_id: curCase, question: q })
+          body: JSON.stringify({ run_id: rid, company_id: curCase, question: q, history: historyPayload })
         });
         if (!resp.ok) {
           let errMsg = `HTTP ${resp.status}`;
@@ -1718,13 +1915,15 @@
             handleEvent(evName, parsed);
           }
         }
-        if (mySeq === askSeq && st.textContent.startsWith("正在")) {
-          st.textContent = "已核验作答";
+        if (mySeq === askSeq && assistTurn.statusText.startsWith("正在")) {
+          assistTurn.statusText = "已核验作答";
+          renderChatStream();
         }
       } catch (e) {
         if (mySeq !== askSeq) return;
-        st.textContent = `问答请求失败：${e.message || e}`;
-        st.className = "ask-status is-error";
+        assistTurn.statusText = `问答请求失败：${e.message || e}`;
+        assistTurn.isError = true;
+        renderChatStream();
       }
     }
 
@@ -1753,7 +1952,6 @@
       const baseInp = document.getElementById("llmBaseUrl");
       const modelInp = document.getElementById("llmModel");
       const askModelInp = document.getElementById("llmAskModel");
-      const keyInp = document.getElementById("llmApiKey");
       const maskBadge = document.getElementById("llmKeyMaskBadge");
       const d = data || {};
       if (baseInp && d.base_url !== undefined) baseInp.value = d.base_url || "";
@@ -1764,14 +1962,10 @@
       if (askModelInp && d.ask_model !== undefined) {
         askModelInp.value = d.ask_model || "qwen-flash-2025-07-28";
       }
-      if (keyInp) {
-        keyInp.value = "";
-        keyInp.placeholder = d.has_key
-          ? `已配置（${d.key_mask || "****"}），留空保持不变`
-          : "未填写时自动使用模板核验回答";
-      }
       if (maskBadge) {
-        maskBadge.textContent = d.has_key ? `密钥：${d.key_mask || "已保存"}` : "未配置密钥";
+        maskBadge.textContent = d.has_key
+          ? `本地凭据：${d.key_mask || "已配置"}`
+          : "未配置本地凭据（模板模式）";
       }
       if (d.has_key) {
         const m = d.model || "自定义模型";
@@ -1781,6 +1975,7 @@
         if (meta) meta.textContent = "未配置 · 当前为模板回答";
         if (hint) { hint.textContent = "未配置模型，当前为模板回答"; hint.className = "llm-config-hint"; }
       }
+      syncRuntimeStatusPills(d);
     }
 
     async function loadSupplementPrompt() {
@@ -1840,24 +2035,21 @@
     async function saveLlmSettings() {
       const base_url = (document.getElementById("llmBaseUrl")?.value || "").trim();
       const model = (document.getElementById("llmModel")?.value || "").trim();
-      const api_key = (document.getElementById("llmApiKey")?.value || "").trim();
       const msgEl = document.getElementById("llmMsg");
       if (msgEl) { msgEl.textContent = "正在保存配置…"; msgEl.className = "llm-msg"; }
       try {
-        const payload = { base_url, model };
-        if (api_key) payload.api_key = api_key;
         const resp = await fetch("/api/settings/llm", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload)
+          body: JSON.stringify({ base_url, model })
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(data.detail || data.message || `HTTP ${resp.status}`);
         applyLlmStatusUI(data);
         if (msgEl) {
           msgEl.textContent = data.has_key
-            ? `已保存（${data.key_mask || "密钥已加密/掩码"}），后续问答将启用模型。`
-            : "已保存配置（未填写密钥，问答区保持模板核验回答）。";
+            ? `已保存模型与地址（${data.key_mask || "本地运行时凭据已就绪"}），后续问答将启用模型。`
+            : "已保存模型与地址（未检测到本地凭据，问答区保持模板核验回答）。";
           msgEl.className = "llm-msg is-ok";
         }
       } catch (e) {
@@ -1870,20 +2062,18 @@
 
     async function testLlmSettings() {
       const msgEl = document.getElementById("llmMsg");
-      const api_key = (document.getElementById("llmApiKey")?.value || "").trim();
       if (msgEl) { msgEl.textContent = "正在检查模型接口配置…"; msgEl.className = "llm-msg"; }
       try {
-        if (api_key) await saveLlmSettings();
         const resp = await fetch("/api/settings/llm");
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const data = await resp.json();
         applyLlmStatusUI(data);
         if (msgEl) {
           if (data.has_key) {
-            msgEl.textContent = `配置有效（来源：${data.source || "saved"}，${data.key_mask || "已配置"}），可在上方提问验证模型回答。`;
+            msgEl.textContent = `配置有效（来源：${data.source || "runtime"}，${data.key_mask || "已就绪"}），可直接返回对话区提问。`;
             msgEl.className = "llm-msg is-ok";
           } else {
-            msgEl.textContent = "未配置 API Key，当前为模板核验回答（无需密钥即可正常使用）。";
+            msgEl.textContent = "未检测到本地运行时凭据，当前为模板核验回答（无需额外配置即可使用）。";
             msgEl.className = "llm-msg";
           }
         }
@@ -1897,6 +2087,7 @@
 
     function showProofRefs(source_refs, txt) {
       if (!source_refs || !source_refs.length) return;
+      toggleEvidenceDrawer(true);
       expectedDocPrefix = String(source_refs[0].doc_id || "");
       const box = document.getElementById("proofBox");
       if (box) box.classList.add("open");
@@ -1911,12 +2102,9 @@
     }
 
     function toggleTraceModal() {
+      toggleSettingsModal(true);
       const drawer = document.getElementById("techDrawer");
-      const btn = document.getElementById("btnToggleTech");
-      if (drawer) {
-        const isOpen = drawer.classList.toggle("open");
-        if (btn) btn.textContent = isOpen ? "运行日志 ▴" : "运行日志 ▾";
-      }
+      if (drawer) drawer.classList.add("open");
     }
 
     async function rerunStage(tpl) {
@@ -1933,6 +2121,7 @@
       noticeList = [];
       supplementCache = {};
       supplementSeq += 1;
+      chatSessions = {};
       clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
@@ -2171,6 +2360,10 @@
         sourceMetaEl.classList.toggle("is-error", isErr);
       }).observe(sourceMetaEl, { childList: true, characterData: true, subtree: true });
     }
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") toggleSettingsModal(false);
+    });
 
     renderUploadList();
     renderCase();

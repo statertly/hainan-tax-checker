@@ -31,9 +31,9 @@ body {
 }
 
 .container {
-  max-width: 1360px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 16px 20px 36px;
+  padding: 12px 18px 20px;
 }
 
 /* Slim Top Header */
@@ -199,15 +199,30 @@ button.primary:hover, .btn-dl.primary:hover {
   color: var(--fg-muted);
 }
 
-/* Two-Column Workspace */
+/* Chat-First Three-Zone Workspace (Sidebar | Main Chat | Collapsible Evidence Drawer) */
 .workspace {
   display: grid;
-  grid-template-columns: 310px 1fr;
-  gap: 16px;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
 }
-@media (max-width: 980px) {
-  .workspace { grid-template-columns: 1fr; }
+.workspace.with-evidence {
+  grid-template-columns: 255px minmax(0, 1fr) 430px;
+}
+@media (max-width: 1200px) {
+  .workspace.with-evidence {
+    grid-template-columns: 255px minmax(0, 1fr);
+  }
+  .workspace.with-evidence .evidence-panel {
+    grid-column: 1 / -1;
+    max-height: none;
+  }
+}
+@media (max-width: 900px) {
+  .workspace,
+  .workspace.with-evidence {
+    grid-template-columns: 1fr;
+  }
 }
 
 .panel {
@@ -868,13 +883,64 @@ button.primary:hover, .btn-dl.primary:hover {
 }
 .policy-list li { margin-bottom: 4px; }
 
-/* AI Evidence Q&A Bar (Thin Layer below KPIs, expands only on ask) */
-.ask-section {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
+/* Chat-First Center Stage + Multi-turn Bubbles + Composer */
+.main-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 94px);
+}
+.chat-main-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 12px 18px 16px;
+  gap: 10px;
+}
+.compact-verdict-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
   border-radius: 10px;
-  padding: 10px 13px;
-  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.compact-verdict-bar.dec-eligible { background: var(--ok-soft); border-color: #A7F3D0; }
+.compact-verdict-bar.dec-likely { background: var(--accent-soft); border-color: #BFDBFE; }
+.compact-verdict-bar.dec-insufficient { background: var(--warn-soft); border-color: #FDE68A; }
+.compact-verdict-bar.dec-not_eligible { background: var(--err-soft); border-color: #FECACA; }
+.compact-verdict-bar.dec-not_applicable { background: #F1F5F9; border-color: #CBD5E1; }
+.compact-verdict-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.compact-verdict-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.compact-verdict-sub {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.ask-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  gap: 10px;
 }
 .ask-top-row {
   display: flex;
@@ -882,69 +948,168 @@ button.primary:hover, .btn-dl.primary:hover {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
 }
 .ask-title {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--fg);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+}
+.chat-messages {
+  flex: 1;
+  min-height: 240px;
+  max-height: calc(100vh - 340px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.chat-empty {
+  margin: auto 0;
+  padding: 24px 18px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border-strong);
+  text-align: center;
+}
+.chat-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg);
+  margin-bottom: 4px;
+}
+.chat-empty-sub {
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  margin-bottom: 14px;
 }
 .ask-quick-pills {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
+  justify-content: center;
 }
 .ask-pill {
-  padding: 2px 9px;
-  font-size: 11.5px;
+  padding: 6px 12px;
+  font-size: 12px;
   border-radius: 999px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   color: var(--fg-muted);
 }
 .ask-pill:hover {
   border-color: var(--accent);
   color: var(--accent);
+  background: var(--accent-soft);
+}
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-width: 88%;
+}
+.chat-msg.is-user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.chat-msg.is-assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 94%;
+}
+.chat-bubble {
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.chat-msg.is-user .chat-bubble {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-bottom-right-radius: 4px;
+}
+.chat-msg.is-assistant .chat-bubble {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  border-bottom-left-radius: 4px;
+  width: 100%;
+}
+.chat-meta {
+  font-size: 11px;
+  color: var(--fg-subtle);
+  font-family: var(--mono);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-composer {
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 9px 12px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-composer:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
 }
 .ask-input-row {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  gap: 10px;
+  align-items: flex-end;
 }
+.ask-input-row textarea,
 .ask-input-row input {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  border-radius: 8px;
-  padding: 6px 11px;
-  font-size: 13px;
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.55;
   outline: none;
+  resize: none;
+  max-height: 130px;
+  color: var(--fg);
 }
-.ask-input-row input:focus {
-  border-color: var(--accent);
+.composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .ask-result {
   display: none;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--border-strong);
 }
-.ask-result.open { display: block; }
+.ask-result.open { display: none; }
 .ask-status {
   font-size: 11.5px;
   color: var(--fg-subtle);
-  margin-bottom: 5px;
   font-family: var(--mono);
 }
 .ask-status.is-error { color: var(--err); }
 .ask-answer {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--fg);
-  line-height: 1.55;
+  line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -952,12 +1117,12 @@ button.primary:hover, .btn-dl.primary:hover {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .cite-chip {
   font-size: 11.5px;
-  padding: 3px 9px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: 7px;
   background: var(--accent-soft);
   border: 1px solid #BFDBFE;
   color: var(--accent);
@@ -968,6 +1133,136 @@ button.primary:hover, .btn-dl.primary:hover {
   gap: 4px;
 }
 .cite-chip:hover { background: #DBEAFE; }
+
+/* Right Collapsible Evidence & Verdict Drawer */
+.evidence-panel {
+  display: none;
+  flex-direction: column;
+  max-height: calc(100vh - 94px);
+  overflow-y: auto;
+}
+.evidence-panel.open {
+  display: flex;
+}
+.evidence-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.evidence-head-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.evidence-body {
+  padding: 12px 14px 18px;
+}
+.evidence-panel .kpi-grid {
+  grid-template-columns: 1fr;
+}
+.evidence-panel .facts-grid {
+  grid-template-columns: 1fr;
+}
+
+/* Classic Settings Gear Modal */
+.modal-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.48);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal-backdrop.open {
+  display: flex;
+}
+.modal-dialog {
+  width: 100%;
+  max-width: 780px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+}
+.modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.modal-head h2 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.modal-body {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--surface-subtle);
+}
+.settings-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.settings-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+}
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+@media (max-width: 680px) {
+  .status-grid { grid-template-columns: 1fr; }
+}
+.status-pill-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.status-pill-label {
+  font-size: 11px;
+  color: var(--fg-subtle);
+}
+.status-pill-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+  margin-top: 2px;
+}
 
 /* BYOK LLM Settings Collapsible Form */
 .llm-config-hint {

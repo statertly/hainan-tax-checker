@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -16,6 +17,8 @@ from pathlib import Path
 import pymupdf
 
 from app import llm
+
+OFFLINE = os.environ.get("T003_OFFLINE", "") == "1"   # 离线：问答不调 LLM
 
 CALL_TIMEOUT_S = 15.0
 MAX_EVIDENCE = 10
@@ -150,7 +153,11 @@ def _system_prompt() -> str:
     )
 
 
-def agent_answer(resources: list[dict], evidence: list[dict]) -> dict | None:
+def agent_answer(resources: list[dict], evidence: list[dict],
+                 history: list[dict] | None = None) -> dict | None:
+    if OFFLINE:
+        _DEBUG["error"] = "offline mode"
+        return None
     if not llm.available() or not resources:
         _DEBUG["error"] = "llm unavailable or no resources"
         return None
@@ -167,6 +174,12 @@ def agent_answer(resources: list[dict], evidence: list[dict]) -> dict | None:
         {"role": "system", "content": _system_prompt()},
         {"role": "user", "content": "核验结果：\n" + json.dumps(ctx, ensure_ascii=False)},
     ]
+    if history:
+        for turn in history[-6:]:
+            role = str(turn.get("role") or "")
+            content = str(turn.get("content") or "")[:1200]
+            if role in ("user", "assistant") and content:
+                messages.append({"role": role, "content": content})
     try:
         cfg = llm.config()
         msg = llm.chat_messages(messages, timeout=CALL_TIMEOUT_S, max_tokens=2000,
@@ -227,12 +240,13 @@ def _pick(resources: list[dict], question: str) -> list[dict]:
     return [sorted(resources, key=lambda r: str(r.get("id") or ""))[0]]
 
 
-def answer(question: str, resources: list[dict], resolve) -> dict:
+def answer(question: str, resources: list[dict], resolve,
+           history: list[dict] | None = None) -> dict:
     chosen = _pick(resources, question)
     cache = PageCache(resolve)
     evidence = build_evidence(chosen, cache, question)
     t0 = time.time()
-    got = agent_answer(chosen, evidence)
+    got = agent_answer(chosen, evidence, history)
     if got:
         got["elapsed_ms"] = int((time.time() - t0) * 1000)
         return got
