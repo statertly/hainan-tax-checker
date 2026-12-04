@@ -7,7 +7,7 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.t003.tax_subjects import extract_tax_subjects
+from app.t003.tax_subjects import _valid_name, extract_tax_subjects
 
 
 class TaxSubjectTest(unittest.TestCase):
@@ -37,6 +37,13 @@ class TaxSubjectTest(unittest.TestCase):
             doc.save(path)
             doc.close()
             self.assertEqual(extract_tax_subjects(str(path), "doc"), [])
+
+    def test_noise_names_rejected(self):
+        for bad in ("金额单位", "本集团子公司", "享受高新技术企业", "翔教育"):
+            self.assertFalse(_valid_name(bad), bad)
+        self.assertTrue(_valid_name("海南达川食品有限公司"))
+        self.assertTrue(_valid_name("三亚凤凰岭文化"))
+        self.assertTrue(_valid_name("交控石化", allow_short=True))
 
 
 if __name__ == "__main__":

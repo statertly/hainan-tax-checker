@@ -162,7 +162,12 @@ def _evaluate_document(item: dict) -> list[dict]:
     subjects = item.get("tax_subjects") or []
     if subjects:
         hn = [s for s in subjects if s.get("is_hainan")]
-        chosen = hn or subjects
+        # 没有海南主体就别用非海南税表替换母公司卡（海航这类集团报表税表很杂）
+        if not hn:
+            if item.get("kind") == "audit_report":
+                return [evaluate_audit(item)]
+            return [evaluate_annual(item)]
+        chosen = hn
         # 同名同税率去重，优先前面的页（通常是税率表）
         seen, uniq = set(), []
         for s in chosen:
@@ -171,6 +176,15 @@ def _evaluate_document(item: dict) -> list[dict]:
                 continue
             seen.add(key)
             uniq.append(s)
+        # 主体名前缀（去掉股份有限公司/有限公司），用于母卡优先
+        parent = re.sub(r"(?:股份有限公司|有限公司|集团)$", "", str(item.get("name") or ""))
+        def rank(s):
+            name = str(s.get("name") or "")
+            return (0 if parent and parent in name else 1,
+                    0 if s.get("rate") == 15 else 1,
+                    int(s.get("page") or 1))
+        uniq.sort(key=rank)
+        uniq = uniq[:6]  # 防止一家集团几十家子公司刷屏；完整清单仍在 annual.tax_subjects
         kind = item.get("kind")
         out = []
         for i, s in enumerate(uniq, 1):

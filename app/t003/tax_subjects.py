@@ -19,7 +19,7 @@ BAD_WORDS = ("减按", "根据", "对注册", "对小型", "对符合", "满足"
              "公司子公司", "公司下属", "公司减按", "标的公司", "企业所得", "税率",
              "实质性", "运营的", "注册在", "规定的", "年度按", "缴纳企业",
              "关于", "通知", "公告", "政策", "自由贸易港企业", "自贸港企业", "年度企业",
-             "景区企业", "鼓励类产业企业", "小微企业")
+             "景区企业", "鼓励类产业企业", "小微企业", "本集团", "金额", "单位", "享受")
 REGION_WORDS = ("海南", "海口", "三亚", "儋州", "洋浦", "琼海", "文昌", "陵水",
                 "澄迈", "临高", "乐东", "保亭", "屯昌", "昌江", "东方", "万宁",
                 "定安", "五指山")
@@ -50,7 +50,7 @@ def _period(text: str) -> str | None:
     return None
 
 
-def _valid_name(name: str) -> bool:
+def _valid_name(name: str, allow_short: bool = False) -> bool:
     name = _clean(name)
     if len(name) < 2 or name in GENERIC:
         return False
@@ -58,7 +58,12 @@ def _valid_name(name: str) -> bool:
         return False
     if any(k in name for k in BAD_WORDS):
         return False
-    return name.endswith(("公司", "企业", "中心", "合伙")) or len(name) <= 12
+    if name.endswith(("公司", "集团", "厂", "中心", "合伙", "事务所", "企业", "银行")):
+        return True
+    # 海南税表里常见“三亚凤凰岭文化”“海南高速数字传媒”这类简称
+    if any(w in name for w in REGION_WORDS) and len(name) >= 4:
+        return True
+    return bool(allow_short and 2 <= len(name) <= 15)
 
 
 def _extract_from_page(page_text: str, lines: list[tuple[float, str]], doc_id: str, pno: int,
@@ -71,7 +76,7 @@ def _extract_from_page(page_text: str, lines: list[tuple[float, str]], doc_id: s
 
     def add(name: str, rate: str, quote: str, bbox):
         name = _clean(name)
-        if not _valid_name(name):
+        if not _valid_name(name, allow_short=("标的公司" in page_text)):
             return
         if name in ("企业所得税", "所得税", "应纳税所得额", "应纳税额"):
             return
@@ -83,7 +88,7 @@ def _extract_from_page(page_text: str, lines: list[tuple[float, str]], doc_id: s
             "page": pno,
             "bbox": [round(float(v), 2) for v in bbox],
             "quote": _clean(quote)[:300],
-            "is_hainan": _is_hainan(name, quote) or ("标的公司" in page_text and "海南" in page_text),
+            "is_hainan": _is_hainan(name, "") or ("标的公司" in page_text and "海南" in page_text),
             "source": "tax_table",
         })
 
