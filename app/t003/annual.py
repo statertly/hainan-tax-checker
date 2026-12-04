@@ -14,6 +14,7 @@ import pymupdf
 from .catalog import match_catalog
 from .decision import decide
 from .rules import POLICY_REFS
+from .tax_subjects import extract_tax_subjects
 
 
 def _lines(doc):
@@ -141,12 +142,12 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
     lines = list(_lines(doc))
     doc.close()
 
-    # 公司名
+    # 公司名（半年报封面常只写简称，全称在“公司概况”页）
     name = None
     name_ref = None
-    for pno, bbox, text, _ in lines[:60]:
+    for pno, bbox, text, _ in lines[:600]:
         m = re.search(r"([\u4e00-\u9fa5A-Za-z（）()]{2,40}股份有限公司)", text)
-        if m:
+        if m and not any(k in m.group(1) for k in ("证券", "会计师事务所", "律师事务所")):
             name = m.group(1)
             name_ref = {"doc_id": doc_id, "page": pno, "bbox": list(bbox), "space": "pdf_pt"}
             break
@@ -156,10 +157,16 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
     # 报告期年份（封面/首页）
     report_year = None
     for pno, bbox, text, page_text in lines[:40]:
-        m = re.search(r"(20\d{2})\s*年年度报告", text)
+        m = re.search(r"(20\d{2})\s*(?:年\s*)?(?:半年度|年度)报告", text)
         if m:
             report_year = int(m.group(1))
             break
+    if report_year is None:
+        for pno, bbox, text, page_text in lines[:40]:
+            m = re.search(r"(20\d{2})\s*(?:年\s*)?(?:半年度|年度)报告", page_text or "")
+            if m:
+                report_year = int(m.group(1))
+                break
 
     # 注册地址 / 办公地址
     addr, addr_bbox, addr_page = _value_after(lines, "注册地址")
@@ -282,12 +289,16 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
         "negative_shell": None,
         "taxable_income": None,
     }
+    # 税项附注里的“不同纳税主体税率表”；没有则保持母公司单卡
+    tax_subjects = extract_tax_subjects(pdf_path, doc_id)
+
     return {
         "id": doc_id,
         "name": name,
         "kind": "annual_report",
         "fields": fields,
         "refs": refs,
+        "tax_subjects": tax_subjects,
         "annual": {
             "report_year": report_year,
             "registered_address": addr,
@@ -302,6 +313,7 @@ def parse_annual_report(pdf_path: str, doc_id: str) -> dict:
             "employees_total": employees,
             "disclosed_rate": rate,
             "pretax_profit": pretax,
+            "tax_subjects": tax_subjects,
         },
     }
 
@@ -324,8 +336,10 @@ def evaluate_annual(parsed: dict) -> dict:
                          refs.get("registered_in_hainan")))
 
     if rate in (15, 25):
-        checks.append(_check("RATE", "报告期母公司披露所得税税率", "reported",
-                             f"年报披露母公司本期适用 {rate}% 企业所得税税率；这是报告期披露事实，不计入资格通过/失败",
+        subject = a.get("tax_subject")
+        who = f"主体 {subject['name']} " if subject else "母公司"
+        checks.append(_check("RATE", "报告期披露所得税税率" if subject else "报告期母公司披露所得税税率", "reported",
+                             f"税项附注披露{who}本期适用 {rate}% 企业所得税税率；这是报告期披露事实，不计入资格通过/失败",
                              refs.get("disclosed_rate")))
     else:
         checks.append(_check("RATE", "报告期母公司披露所得税税率", "missing",
@@ -353,7 +367,7 @@ def evaluate_annual(parsed: dict) -> dict:
     prod_ok = bool(f.get("registered_in_hainan") and a.get("main_business"))
     checks.append(_check("PRODUCTION", "实质性运营·生产经营在海南", "reported" if prod_ok else "missing",
                          "年报披露海南注册地址与主营业务，作为经营证据；实质性运营核查仍待补证" if prod_ok else "年报未披露可核的生产经营信息",
-                         refs.get("registered_in_hainan") + refs.get("main_business")))
+                         refs.get("registered_in_hainan") + (refs.get("main_business") or [])))
 
     checks.append(_check("PERSONNEL", "实质性运营·人员在海南（183 天阶梯）", "missing",
                          "需补 183 天居住人数与本地发薪流水", refs.get("employees_total")))
@@ -394,4 +408,27 @@ def evaluate_annual(parsed: dict) -> dict:
         "annual": a,
     }
     result.update(decide(checks, "annual_report", a))
+    subj = a.get("tax_subject")
+    if subj and rate in (15, 20, 25, 7.5):
+        if rate == 15:
+            result.update({
+                "decision": "eligible",
+                "decision_label": "可以享受 15%（税项附注披露）",
+                "decision_confidence": "高",
+                "decision_reason": f"税项附注明确 {subj.get('name')} 报告期按 15% 缴纳企业所得税。",
+                "probability": 95,
+                "disqualifiers": [],
+                "followups": [],
+            })
+        else:
+            result.update({
+                "decision": "not_eligible",
+                "decision_label": f"不能享受 15%（披露 {rate}%）",
+                "decision_confidence": "高",
+                "decision_reason": f"税项附注明确 {subj.get('name')} 报告期适用 {rate}%，不适用 15%。",
+                "probability": 0,
+                "disqualifiers": [{"id": "RATE", "label": "报告期税率",
+                                   "detail": f"披露 {rate}%"}],
+                "followups": [],
+            })
     return result

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import copy
 import os
 import re
 import time
@@ -20,6 +21,7 @@ from .t003.audit import NotCompanyDocument, classify_document, evaluate_audit, p
 from .t003.disclosures import evaluate_prospectus, parse_prospectus
 from .t003.export import export_docx, export_xlsx
 from .t003.fixtures import COMPANIES
+from .t003.legal import parse_legal_opinion
 from .t003.rules import evaluate_company
 
 BASE = Path(__file__).resolve().parent.parent
@@ -95,6 +97,12 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                     report["id"] = cid
                     parsed.append(report)
                     continue
+                if doc_type == "legal_opinion":
+                    report = parse_legal_opinion(path, doc_id)
+                    report["id"] = cid
+                    report["source_files"] = {"pdf": path}
+                    parsed.append(report)
+                    continue
                 if doc_type == "policy":
                     errors.append({"name": display, "error": "不是企业年报/审计报告/财务报表"})
                     continue
@@ -124,6 +132,61 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                 "error": f"{type(exc).__name__}: 无法解析该 PDF（可能损坏、加密或不是 PDF）",
             })
     return parsed, errors
+
+
+def _subject_parsed(item: dict, subject: dict, index: int) -> dict:
+    """把一条税表主体变成独立 parsed 结果；只改主体级字段，不改原文档。"""
+    p = copy.deepcopy(item)
+    ref = {"doc_id": subject.get("doc_id") or item.get("id") or "doc",
+           "page": subject.get("page") or 1,
+           "bbox": subject.get("bbox") or [0, 0, 1, 1],
+           "space": "pdf_pt"}
+    p["id"] = f"{item.get('id') or subject.get('doc_id') or 'doc'}-{index}"
+    p["name"] = subject["name"]
+    p["tax_subject"] = subject
+    fields = p.setdefault("fields", {})
+    fields["registered_in_hainan"] = bool(subject.get("is_hainan"))
+    refs = p.setdefault("refs", {})
+    refs["registered_in_hainan"] = [ref]
+    refs["disclosed_rate"] = [ref]
+    annual = p.setdefault("annual", {})
+    annual["disclosed_rate"] = subject.get("rate")
+    annual["tax_subject"] = subject
+    annual["tax_subjects"] = p.get("tax_subjects") or [subject]
+    p["tax_subjects"] = p.get("tax_subjects") or [subject]
+    return p
+
+
+def _evaluate_document(item: dict) -> list[dict]:
+    """有税表主体就按主体展开；没有就保持原来的单文档结果。"""
+    subjects = item.get("tax_subjects") or []
+    if subjects:
+        hn = [s for s in subjects if s.get("is_hainan")]
+        chosen = hn or subjects
+        # 同名同税率去重，优先前面的页（通常是税率表）
+        seen, uniq = set(), []
+        for s in chosen:
+            key = (re.sub(r"\s+", "", str(s.get("name") or "")), s.get("rate"))
+            if key in seen:
+                continue
+            seen.add(key)
+            uniq.append(s)
+        kind = item.get("kind")
+        out = []
+        for i, s in enumerate(uniq, 1):
+            p = _subject_parsed(item, s, i)
+            out.append(evaluate_audit(p) if kind == "audit_report"
+                       else evaluate_annual(p))
+        return out
+    if item.get("kind") == "audit_report":
+        return [evaluate_audit(item)]
+    if item.get("kind") == "annual_report":
+        return [evaluate_annual(item)]
+    if item.get("kind") == "prospectus":
+        return [evaluate_prospectus(item)]
+    if item.get("kind") == "legal_opinion":
+        return [evaluate_annual(item)]
+    return [evaluate_company(item)]
 
 
 def _all_refs(result: dict) -> list[dict]:
@@ -157,11 +220,12 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
     annual_count = sum(item.get("kind") == "annual_report" for item in parsed)
     audit_count = sum(item.get("kind") == "audit_report" for item in parsed)
     prospectus_count = sum(item.get("kind") == "prospectus" for item in parsed)
-    document_count = annual_count + audit_count + prospectus_count
+    legal_count = sum(item.get("kind") == "legal_opinion" for item in parsed)
+    document_count = annual_count + audit_count + prospectus_count + legal_count
     if upload_id:
         yield ("notice", {
             "level": "info",
-            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报 {annual_count} 份、审计报告 {audit_count} 份、发行材料 {prospectus_count} 份、自查档案 {len(parsed) - document_count} 份。",
+            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报/半年报 {annual_count} 份、审计报告 {audit_count} 份、发行材料 {prospectus_count} 份、法律意见书 {legal_count} 份、自查档案 {len(parsed) - document_count} 份。",
         })
     for err in parse_errors:
         yield ("notice", {
@@ -175,13 +239,9 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
         return
 
     yield stage(2, "rules", "running")
-    results = [
-        evaluate_audit(item) if item.get("kind") == "audit_report"
-        else evaluate_annual(item) if item.get("kind") == "annual_report"
-        else evaluate_prospectus(item) if item.get("kind") == "prospectus"
-        else evaluate_company(item)
-        for item in parsed
-    ]
+    results = []
+    for item in parsed:
+        results.extend(_evaluate_document(item))
     yield stage(2, "rules", "done")
 
     for r in results:
@@ -213,10 +273,10 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
             "findings": r.get("findings", []),
         })
 
-    if annual_count or audit_count:
+    if annual_count or audit_count or legal_count:
         yield ("notice", {
             "level": "info",
-            "message": "年报/审计报告中的报告期母公司税率是披露事实。政策资格按证据单独核验。",
+            "message": "年报/审计/法律意见书中的纳税主体税率是披露事实；已按税表主体拆分，政策资格按证据单独核验。",
         })
     if prospectus_count:
         yield ("notice", {
