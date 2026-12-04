@@ -15,11 +15,12 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-STATUS_CN = {"pass": "通过", "fail": "不通过", "missing": "待补证"}
+STATUS_CN = {"pass": "通过", "fail": "不通过", "missing": "待补证", "reported": "已披露"}
 STATUS_FILL = {
     "pass": PatternFill("solid", fgColor="E8F5E9"),
     "fail": PatternFill("solid", fgColor="FDECEA"),
     "missing": PatternFill("solid", fgColor="FFF4E0"),
+    "reported": PatternFill("solid", fgColor="E3F2FD"),
 }
 
 SUGGEST = {
@@ -51,8 +52,9 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
     wb = Workbook()
     ws = wb.active
     ws.title = "三态总表"
-    headers = ["公司", "判定", "主营收入占比", "人员（183 天）", "负面清单",
-               "应纳税所得额", "15%税额", "25%税额", "差额/风险", "适用税率"]
+    headers = ["公司", "判定说明", "报告期", "母公司披露税率", "资格核验", "主营收入占比",
+               "人员（183 天）", "负面清单", "应纳税所得额", "15%税额", "25%税额",
+               "差额/风险", "适用税率"]
     ws.append(headers)
     for cell in ws[1]:
         cell.font = Font(bold=True, color="FFFFFF")
@@ -60,14 +62,19 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for r in results:
         checks = {c["id"]: c for c in r["checks"]}
+        ann = r.get("annual") or {}
         ratio = ""
         if "CATALOG" in checks:
             detail = checks["CATALOG"]["detail"]
             if "=" in detail and "%" in detail:
                 ratio = detail.split("=")[1].split("；")[0].strip()
         tax = r.get("tax") or {}
+        qualification = "待核验" if ann else STATUS_CN.get(r["verdict"], "待补证")
         ws.append([
-            r["name"], r["verdict_label"], ratio,
+            r["name"], r["verdict_label"],
+            f"{ann.get('report_year')} 年报" if ann.get("report_year") else "",
+            f"{ann.get('disclosed_rate')}%" if ann.get("disclosed_rate") else "",
+            qualification, ratio,
             next((c["detail"] for c in r["checks"] if c["id"] == "PERSONNEL"), ""),
             next((c["detail"] for c in r["checks"] if c["id"] == "NEGATIVE"), ""),
             _money(tax.get("taxable_income")), _money(tax.get("t15")), _money(tax.get("t25")),
@@ -75,28 +82,32 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
         ])
         _set_text(ws.cell(row=ws.max_row, column=1), r["name"])
         ws.cell(row=ws.max_row, column=2).fill = STATUS_FILL.get(r["verdict"], PatternFill())
-    widths = [28, 24, 14, 34, 40, 14, 14, 14, 14, 10]
+        if ann.get("disclosed_rate"):
+            ws.cell(row=ws.max_row, column=4).fill = STATUS_FILL["reported"]
+    widths = [28, 24, 12, 14, 30, 14, 34, 40, 14, 14, 14, 14, 10]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
     for row in ws.iter_rows(min_row=2):
         for cell in row:
             cell.alignment = Alignment(vertical="top", wrap_text=True)
-        for idx in (6, 7, 8, 9):
-            row[idx].number_format = "#,##0.00"
+        for cell in row[8:12]:
+            cell.number_format = "#,##0.00"
     ws.row_dimensions[1].height = 30
 
     ws2 = wb.create_sheet("检查明细")
-    ws2.append(["公司", "检查项", "状态", "说明"])
+    ws2.append(["公司", "检查项", "状态", "说明", "PDF 原文页"])
     for cell in ws2[1]:
         cell.font = Font(bold=True, color="FFFFFF")
         cell.fill = PatternFill("solid", fgColor="1F2937")
     for r in results:
         for c in r["checks"]:
-            ws2.append([r["name"], c["label"], STATUS_CN.get(c["status"], c["status"]), c["detail"]])
+            pages = sorted({ref["page"] for ref in c.get("evidence_refs", [])})
+            ws2.append([r["name"], c["label"], STATUS_CN.get(c["status"], c["status"]), c["detail"],
+                        "、".join(str(page) for page in pages)])
             _set_text(ws2.cell(row=ws2.max_row, column=1), r["name"])
             ws2.cell(row=ws2.max_row, column=3).fill = STATUS_FILL.get(c["status"], PatternFill())
-    for i, w in enumerate([28, 40, 10, 80], start=1):
+    for i, w in enumerate([28, 40, 10, 80, 16], start=1):
         ws2.column_dimensions[get_column_letter(i)].width = w
     ws2.freeze_panes = "A2"
     for row in ws2.iter_rows(min_row=2):
@@ -136,12 +147,24 @@ def export_docx(results: list[dict], out_path: str) -> str:
     doc = Document()
     _docx_set_font(doc)
     doc.add_heading("海南自贸港 15% 企业所得税自查报告", level=0)
-    doc.add_paragraph("本报告为比赛演示用虚构数据整理，仅作政策自查练习，不构成税务意见。")
-    doc.add_paragraph("自查范围：假定为海南注册、无岛外分支的居民企业、实行查账征收；档案未载明企业类型/征收方式，结论仅按已提供材料自查。")
+    has_archives = any(not result.get("annual") for result in results)
+    doc.add_paragraph("本报告根据所选材料整理，供政策自查与证据核验使用。")
+    if any(result.get("annual") for result in results):
+        doc.add_paragraph("年报部分记录母公司在所列报告期披露的税率。资格核验按可用证据另列。")
+    if has_archives:
+        doc.add_paragraph("自查档案按海南注册、无岛外分支、实行查账征收的居民企业核验。")
     doc.add_paragraph(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}")
 
     for r in results:
         doc.add_heading(f"{r['company_id']} · {r['name']}", level=1)
+        annual = r.get("annual")
+        if annual:
+            year = annual.get("report_year")
+            rate = annual.get("disclosed_rate")
+            doc.add_paragraph(f"报告期为 {year} 年。" if year else "报告期待核验。")
+            doc.add_paragraph(f"母公司披露税率为 {rate}%。" if rate is not None else "母公司披露税率待定位。")
+            if annual.get("consolidated_revenue") is not None:
+                doc.add_paragraph(f"合并营业收入为 {annual['consolidated_revenue']:,.2f} 元。")
         p = doc.add_paragraph()
         run = p.add_run(r["verdict_label"])
         run.bold = True
@@ -182,15 +205,18 @@ def export_docx(results: list[dict], out_path: str) -> str:
 
         if r["missing_evidence"]:
             doc.add_paragraph("待补证：" + "；".join(r["missing_evidence"]))
+        for caveat in r.get("caveats", []):
+            doc.add_paragraph(caveat, style="List Bullet")
         doc.add_paragraph("")
 
     doc.add_heading("政策依据", level=2)
     for ref in results[0]["policy_refs"]:
         doc.add_paragraph(ref, style="List Bullet")
-    doc.add_heading("口径说明", level=2)
-    doc.add_paragraph("· 15% 与 25% 两组税额只按应纳税所得额直算，未叠小微企业减免等特殊优惠。")
-    doc.add_paragraph("· 主营业务收入占收入总额 ≥60%（含 60%）才满足目录与收入占比门槛；分母用“收入总额”，不是营业收入。")
-    doc.add_paragraph("· 人员 183 天门槛：从业 <10 人至少 3 人；10–99 人至少 30%；≥100 人至少 30 人。")
+    if has_archives:
+        doc.add_heading("自查档案口径", level=2)
+        doc.add_paragraph("· 15% 与 25% 两组税额只按应纳税所得额直算，未叠小微企业减免等特殊优惠。")
+        doc.add_paragraph("· 主营业务收入占收入总额 ≥60%（含 60%）才满足目录与收入占比门槛；分母用“收入总额”，不是营业收入。")
+        doc.add_paragraph("· 人员 183 天门槛：从业 <10 人至少 3 人；10–99 人至少 30%；≥100 人至少 30 人。")
 
     doc.save(out_path)
     return out_path

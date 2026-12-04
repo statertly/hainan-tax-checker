@@ -12,10 +12,13 @@ import time
 import uuid
 from pathlib import Path
 
+import pymupdf
+
+from .t003.annual import evaluate_annual, parse_annual_report
 from .t003.archives import build_and_parse, parse_archive
 from .t003.export import export_docx, export_xlsx
 from .t003.fixtures import COMPANIES
-from .t003.rules import evaluate_all
+from .t003.rules import evaluate_company
 
 BASE = Path(__file__).resolve().parent.parent
 ARCHIVE_DIR = BASE / "samples" / "t003" / "archives"
@@ -43,6 +46,12 @@ def _ensure_archives() -> list[dict]:
     return parsed
 
 
+def _is_annual_report(path: str) -> bool:
+    with pymupdf.open(path) as doc:
+        cover = " ".join(doc[index].get_text() for index in range(min(len(doc), 2)))
+    return bool(re.search(r"(?:19|20)\d{2}\s*(?:年\s*)?(?:年度报告|年报)", cover))
+
+
 def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                   file_names: list[str] | None = None) -> tuple[list[dict], list[dict]]:
     """返回 (parsed, errors)。上传模式按顺序映射 A/B/C，doc_id 用 up-<upload_id>-<n>。
@@ -55,8 +64,9 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
         return _ensure_archives(), []
     parsed, errors = [], []
     for idx, path in enumerate(doc_paths):
-        display = Path(file_names[idx]).stem if file_names and idx < len(file_names) else Path(path).stem
-        if upload_id:
+        has_original_name = file_names and idx < len(file_names)
+        display = Path(file_names[idx]).stem if has_original_name else Path(path).stem
+        if upload_id and not has_original_name:
             display = re.sub(r"^\d+[-_]", "", display).strip() or display
         try:
             if upload_id:
@@ -65,6 +75,11 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
             else:
                 cid = display.split("-")[0].strip().upper()
                 doc_id = _doc_id(cid)
+            if upload_id and _is_annual_report(path):
+                report = parse_annual_report(path, doc_id)
+                report["id"] = cid
+                parsed.append(report)
+                continue
             p = parse_archive(path, cid, doc_id=doc_id)
             if p.get("raw_lines", 0) == 0:
                 errors.append({
@@ -72,6 +87,9 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                     "path": path,
                     "error": "无文本层（疑似扫描件），需 OCR；本版本跳过",
                 })
+                continue
+            if upload_id and not any(value is not None for value in p["fields"].values()):
+                errors.append({"name": display, "error": "未识别到可用的自查字段"})
                 continue
             p["name"] = display.split("-", 1)[1] if (not upload_id and "-" in display) else display
             p["source_files"] = {"pdf": path}
@@ -113,10 +131,11 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
     parsed, parse_errors = _parse_inputs(doc_paths, upload_id, file_names)
     yield stage(1, "parse", "done")
 
+    annual_count = sum(item.get("kind") == "annual_report" for item in parsed)
     if upload_id:
         yield ("notice", {
             "level": "info",
-            "message": f"已接收 {len(doc_paths or [])} 份文件，解析成功 {len(parsed)} 份；字段缺失项将标为待补证。",
+            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报 {annual_count} 份、自查档案 {len(parsed) - annual_count} 份。",
         })
     for err in parse_errors:
         yield ("notice", {
@@ -130,7 +149,10 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
         return
 
     yield stage(2, "rules", "running")
-    results = evaluate_all(parsed)
+    results = [
+        evaluate_annual(item) if item.get("kind") == "annual_report" else evaluate_company(item)
+        for item in parsed
+    ]
     yield stage(2, "rules", "done")
 
     for r in results:
@@ -149,14 +171,21 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
             "missing_evidence": r["missing_evidence"],
             "source_refs": _all_refs(r),
             "checks": r["checks"],
+            "basis": r.get("basis"),
+            "annual": r.get("annual"),
+            "caveats": r.get("caveats", []),
         })
 
-    scope_text = "自查范围：假定为海南注册、无岛外分支的居民企业、实行查账征收；档案未载明企业类型/征收方式，结论仅按已提供材料自查。"
-    yield ("notice", {
-        "level": "info",
-        "message": scope_text,
-        "text": scope_text,
-    })
+    if annual_count:
+        yield ("notice", {
+            "level": "info",
+            "message": "年报中的报告期母公司税率是披露事实。政策资格按证据单独核验。",
+        })
+    if annual_count < len(parsed):
+        yield ("notice", {
+            "level": "info",
+            "message": "自查档案按海南注册、无岛外分支、实行查账征收的居民企业核验。",
+        })
 
     yield stage(3, "export", "running")
     out_dir = ARTIFACT_DIR / run_id
