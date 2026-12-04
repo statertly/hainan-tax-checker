@@ -82,40 +82,39 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
             else:
                 cid = display.split("-")[0].strip().upper()
                 doc_id = _doc_id(cid)
-            if upload_id:
-                doc_type = classify_document(path)
-                if doc_type == "annual_report":
-                    report = parse_annual_report(path, doc_id)
-                    report["id"] = cid
-                    report["document_id"] = doc_id
-                    parsed.append(report)
-                    continue
-                if doc_type == "audit_report":
-                    report = parse_audit_report(path, doc_id)
-                    report["id"] = cid
-                    report["document_id"] = doc_id
-                    report["source_files"] = {"pdf": path}
-                    parsed.append(report)
-                    continue
-                if doc_type == "prospectus":
-                    report = parse_prospectus(path, doc_id)
-                    report["id"] = cid
-                    report["document_id"] = doc_id
-                    parsed.append(report)
-                    continue
-                if doc_type == "legal_opinion":
-                    report = parse_legal_opinion(path, doc_id)
-                    report["id"] = cid
-                    report["document_id"] = doc_id
-                    report["source_files"] = {"pdf": path}
-                    parsed.append(report)
-                    continue
-                if doc_type == "policy":
-                    errors.append({"name": display, "error": "不是企业年报/审计报告/财务报表"})
-                    continue
-                if doc_type == "scanned":
-                    errors.append({"name": display, "error": "扫描件，需 OCR；本版本未启用"})
-                    continue
+            doc_type = classify_document(path)
+            if doc_type == "annual_report":
+                report = parse_annual_report(path, doc_id)
+                report["id"] = cid
+                report["document_id"] = doc_id
+                parsed.append(report)
+                continue
+            if doc_type == "audit_report":
+                report = parse_audit_report(path, doc_id)
+                report["id"] = cid
+                report["document_id"] = doc_id
+                report["source_files"] = {"pdf": path}
+                parsed.append(report)
+                continue
+            if doc_type == "prospectus":
+                report = parse_prospectus(path, doc_id)
+                report["id"] = cid
+                report["document_id"] = doc_id
+                parsed.append(report)
+                continue
+            if doc_type == "legal_opinion":
+                report = parse_legal_opinion(path, doc_id)
+                report["id"] = cid
+                report["document_id"] = doc_id
+                report["source_files"] = {"pdf": path}
+                parsed.append(report)
+                continue
+            if doc_type == "policy":
+                errors.append({"name": display, "error": "不是企业年报/审计报告/财务报表"})
+                continue
+            if doc_type == "scanned":
+                errors.append({"name": display, "error": "扫描件，需 OCR；本版本未启用"})
+                continue
             p = parse_archive(path, cid, doc_id=doc_id)
             if p.get("raw_lines", 0) == 0:
                 errors.append({
