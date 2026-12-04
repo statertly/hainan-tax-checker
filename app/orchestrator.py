@@ -134,9 +134,11 @@ def run_parallel(paths: list[str], year: str | None = None, name_hint: str = "")
     tj = time.time()
     companies = []
     for r in pipe["resources"]:
-        r = _join_facts(dict(r), qcc_out)
         title = str(r.get("title") or "")
-        if name and title and (name[:4] in title or title[:4] in name):
+        matched = bool(name and title and (name[:4] in title or title[:4] in name))
+        # QCC 事实只属于锚定主体；同一批里的其他公司/税表子卡不继承
+        r = _join_facts(dict(r), qcc_out if matched else {})
+        if matched:
             r["entity"] = qcc_out.get("entity")
         companies.append(r)
     stages.append({"name": "join", "status": "ok", "ms": int((time.time() - tj) * 1000),
