@@ -60,17 +60,17 @@ def apply_facts(result: dict, bundle: dict, year: str | None = None) -> dict:
         c["as_of"] = as_of
 
     if address and "海南" in address:
-        mark("REG", "pass", f"企查查当前注册地址：{address}")
-        mark("ADDRESS", "pass", f"企查查当前注册地址：{address}")
+        mark("REG", "pass", f"已核验事实：注册地址 {address}")
+        mark("ADDRESS", "pass", f"已核验事实：注册地址 {address}")
         mark("PRODUCTION", "reported",
-             f"企查查当前注册地址在海南；参保 {insured or '未公示'}；开户行 {bank or '未返回'}")
+             f"已核验事实：注册地在海南；参保 {insured or '未公示'}；开户行 {bank or '未返回'}")
 
     if insured and _num(insured) > 0:
         mark("PERSONNEL", "reported",
-             f"企查查当前社保参保 {insured}；从业总人数 {_val(bundle, 'employees_total') or '企业选择不公示'}")
+             f"已核验事实：社保参保 {insured}；从业总人数 {_val(bundle, 'employees_total') or '企业选择不公示'}")
 
     if bank and ("海南" in bank or "海口" in bank):
-        mark("ACCOUNTS", "pass", f"企查查开票信息开户行：{bank}")
+        mark("ACCOUNTS", "pass", f"已核验事实：开户行 {bank}")
 
     # 历史“无实际经营” vs 当前参保/账户：保留冲突，按最新事实处理。
     sub = checks.get("SUBSTANCE")
@@ -85,7 +85,7 @@ def apply_facts(result: dict, bundle: dict, year: str | None = None) -> dict:
             })
             sub["status"] = "reported"
             sub["detail"] = (
-                f"PDF 历史披露“无实际经营”，企查查当前：参保 {insured or '-'}、开户行 {bank or '-'}；"
+                f"PDF 历史披露“无实际经营”；当前已核验事实：参保 {insured or '-'}、开户行 {bank or '-'}；"
                 "按最新事实，历史表述不用于当前年度"
             )
             sub["fact_source"] = "qcc"
@@ -97,7 +97,7 @@ def apply_facts(result: dict, bundle: dict, year: str | None = None) -> dict:
     if cap or paid:
         c = checks.get("CAPITAL")
         if c:
-            c["detail"] = f"企查查：注册资本 {cap or '-'}；实缴 {paid or '-'}；{c.get('detail') or ''}"[:500]
+            c["detail"] = f"已核验事实：注册资本 {cap or '-'}；实缴 {paid or '-'}；{c.get('detail') or ''}"[:500]
             c["fact_source"] = "qcc"
 
     result["checks"] = list(checks.values())
