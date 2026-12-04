@@ -33,6 +33,8 @@ def classify_document(path: str) -> str:
         cover = " ".join(doc[i].get_text() for i in range(min(pages, 3)))
         sample = " ".join(doc[i].get_text() for i in range(0, pages, max(1, pages // 8)))
         total = sum(len(doc[i].get_text()) for i in range(pages))
+    if "招股说明书" in cover or "募集说明书" in cover:
+        return "prospectus"
     if re.search(r"(?:19|20)\d{2}\s*年\s*年度报告", cover):
         return "annual_report"
     if "审计报告" in cover or ("审计意见" in cover and "财务报表" in cover):

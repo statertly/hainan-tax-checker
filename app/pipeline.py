@@ -17,6 +17,7 @@ import pymupdf
 from .t003.annual import evaluate_annual, parse_annual_report
 from .t003.archives import build_and_parse, parse_archive
 from .t003.audit import NotCompanyDocument, classify_document, evaluate_audit, parse_audit_report
+from .t003.disclosures import evaluate_prospectus, parse_prospectus
 from .t003.export import export_docx, export_xlsx
 from .t003.fixtures import COMPANIES
 from .t003.rules import evaluate_company
@@ -89,6 +90,11 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
                     report["source_files"] = {"pdf": path}
                     parsed.append(report)
                     continue
+                if doc_type == "prospectus":
+                    report = parse_prospectus(path, doc_id)
+                    report["id"] = cid
+                    parsed.append(report)
+                    continue
                 if doc_type == "policy":
                     errors.append({"name": display, "error": "不是企业年报/审计报告/财务报表"})
                     continue
@@ -150,11 +156,12 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
 
     annual_count = sum(item.get("kind") == "annual_report" for item in parsed)
     audit_count = sum(item.get("kind") == "audit_report" for item in parsed)
-    document_count = annual_count + audit_count
+    prospectus_count = sum(item.get("kind") == "prospectus" for item in parsed)
+    document_count = annual_count + audit_count + prospectus_count
     if upload_id:
         yield ("notice", {
             "level": "info",
-            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报 {annual_count} 份、审计报告 {audit_count} 份、自查档案 {len(parsed) - document_count} 份。",
+            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报 {annual_count} 份、审计报告 {audit_count} 份、发行材料 {prospectus_count} 份、自查档案 {len(parsed) - document_count} 份。",
         })
     for err in parse_errors:
         yield ("notice", {
@@ -171,6 +178,7 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
     results = [
         evaluate_audit(item) if item.get("kind") == "audit_report"
         else evaluate_annual(item) if item.get("kind") == "annual_report"
+        else evaluate_prospectus(item) if item.get("kind") == "prospectus"
         else evaluate_company(item)
         for item in parsed
     ]
@@ -202,12 +210,18 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
             "basis": r.get("basis"),
             "document_type": r.get("document_type") or ("年报" if r.get("basis") == "annual_report" else None),
             "annual": r.get("annual"),
+            "findings": r.get("findings", []),
         })
 
-    if document_count:
+    if annual_count or audit_count:
         yield ("notice", {
             "level": "info",
             "message": "年报/审计报告中的报告期母公司税率是披露事实。政策资格按证据单独核验。",
+        })
+    if prospectus_count:
+        yield ("notice", {
+            "level": "info",
+            "message": "发行材料已按表头结构提取主体/资本沿革，并按原文定位；税率与经营状态按行核验。",
         })
     if document_count < len(parsed):
         yield ("notice", {
