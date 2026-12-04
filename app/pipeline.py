@@ -16,6 +16,7 @@ import pymupdf
 
 from .t003.annual import evaluate_annual, parse_annual_report
 from .t003.archives import build_and_parse, parse_archive
+from .t003.audit import NotCompanyDocument, classify_document, evaluate_audit, parse_audit_report
 from .t003.export import export_docx, export_xlsx
 from .t003.fixtures import COMPANIES
 from .t003.rules import evaluate_company
@@ -75,11 +76,25 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
             else:
                 cid = display.split("-")[0].strip().upper()
                 doc_id = _doc_id(cid)
-            if upload_id and _is_annual_report(path):
-                report = parse_annual_report(path, doc_id)
-                report["id"] = cid
-                parsed.append(report)
-                continue
+            if upload_id:
+                doc_type = classify_document(path)
+                if doc_type == "annual_report":
+                    report = parse_annual_report(path, doc_id)
+                    report["id"] = cid
+                    parsed.append(report)
+                    continue
+                if doc_type == "audit_report":
+                    report = parse_audit_report(path, doc_id)
+                    report["id"] = cid
+                    report["source_files"] = {"pdf": path}
+                    parsed.append(report)
+                    continue
+                if doc_type == "policy":
+                    errors.append({"name": display, "error": "不是企业年报/审计报告/财务报表"})
+                    continue
+                if doc_type == "scanned":
+                    errors.append({"name": display, "error": "扫描件，需 OCR；本版本未启用"})
+                    continue
             p = parse_archive(path, cid, doc_id=doc_id)
             if p.get("raw_lines", 0) == 0:
                 errors.append({
@@ -94,6 +109,8 @@ def _parse_inputs(doc_paths: list[str] | None, upload_id: str | None = None,
             p["name"] = display.split("-", 1)[1] if (not upload_id and "-" in display) else display
             p["source_files"] = {"pdf": path}
             parsed.append(p)
+        except NotCompanyDocument as exc:
+            errors.append({"name": display, "error": str(exc)})
         except Exception as exc:
             errors.append({
                 "name": display,
@@ -132,10 +149,12 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
     yield stage(1, "parse", "done")
 
     annual_count = sum(item.get("kind") == "annual_report" for item in parsed)
+    audit_count = sum(item.get("kind") == "audit_report" for item in parsed)
+    document_count = annual_count + audit_count
     if upload_id:
         yield ("notice", {
             "level": "info",
-            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报 {annual_count} 份、自查档案 {len(parsed) - annual_count} 份。",
+            "message": f"已接收 {len(doc_paths or [])} 份文件，识别年报 {annual_count} 份、审计报告 {audit_count} 份、自查档案 {len(parsed) - document_count} 份。",
         })
     for err in parse_errors:
         yield ("notice", {
@@ -150,7 +169,9 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
 
     yield stage(2, "rules", "running")
     results = [
-        evaluate_annual(item) if item.get("kind") == "annual_report" else evaluate_company(item)
+        evaluate_audit(item) if item.get("kind") == "audit_report"
+        else evaluate_annual(item) if item.get("kind") == "annual_report"
+        else evaluate_company(item)
         for item in parsed
     ]
     yield stage(2, "rules", "done")
@@ -172,16 +193,16 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
             "source_refs": _all_refs(r),
             "checks": r["checks"],
             "basis": r.get("basis"),
+            "document_type": r.get("document_type") or ("年报" if r.get("basis") == "annual_report" else None),
             "annual": r.get("annual"),
-            "caveats": r.get("caveats", []),
         })
 
-    if annual_count:
+    if document_count:
         yield ("notice", {
             "level": "info",
-            "message": "年报中的报告期母公司税率是披露事实。政策资格按证据单独核验。",
+            "message": "年报/审计报告中的报告期母公司税率是披露事实。政策资格按证据单独核验。",
         })
-    if annual_count < len(parsed):
+    if document_count < len(parsed):
         yield ("notice", {
             "level": "info",
             "message": "自查档案按海南注册、无岛外分支、实行查账征收的居民企业核验。",

@@ -148,9 +148,13 @@ def export_docx(results: list[dict], out_path: str) -> str:
     _docx_set_font(doc)
     doc.add_heading("海南自贸港 15% 企业所得税自查报告", level=0)
     has_archives = any(not result.get("annual") for result in results)
+    has_annual = any(result.get("basis") == "annual_report" for result in results)
+    has_audit = any(result.get("basis") == "audit_report" for result in results)
     doc.add_paragraph("本报告根据所选材料整理，供政策自查与证据核验使用。")
-    if any(result.get("annual") for result in results):
+    if has_annual:
         doc.add_paragraph("年报部分记录母公司在所列报告期披露的税率。资格核验按可用证据另列。")
+    if has_audit:
+        doc.add_paragraph("审计报告部分记录合并报表数据与母公司披露税率；资格核验按可用证据另列。")
     if has_archives:
         doc.add_paragraph("自查档案按海南注册、无岛外分支、实行查账征收的居民企业核验。")
     doc.add_paragraph(f"生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}")
@@ -161,7 +165,8 @@ def export_docx(results: list[dict], out_path: str) -> str:
         if annual:
             year = annual.get("report_year")
             rate = annual.get("disclosed_rate")
-            doc.add_paragraph(f"报告期为 {year} 年。" if year else "报告期待核验。")
+            rtype = annual.get("report_type") or "年报"
+            doc.add_paragraph(f"{rtype}：报告期为 {year} 年。" if year else f"{rtype}：报告期待核验。")
             doc.add_paragraph(f"母公司披露税率为 {rate}%。" if rate is not None else "母公司披露税率待定位。")
             if annual.get("consolidated_revenue") is not None:
                 doc.add_paragraph(f"合并营业收入为 {annual['consolidated_revenue']:,.2f} 元。")
