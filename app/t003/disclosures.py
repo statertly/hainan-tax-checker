@@ -247,7 +247,7 @@ def evaluate_prospectus(p: dict) -> dict:
         confidence = "高"
         reason = (
             f"P{first_no_ops['page']} 披露 {target} 无实际经营；"
-            "不满足实质性运营，按 25% 计税。"
+            "不满足实质性运营，不能享受 15%，按法定 25% 计税。"
         )
         disqualifiers = [{
             "id": "SUBSTANCE", "label": "实质性运营",
@@ -261,7 +261,7 @@ def evaluate_prospectus(p: dict) -> dict:
         decision_label = "不能享受 15%（非海南主体）"
         probability = 0
         confidence = "高"
-        reason = "注册地不在海南，不能适用海南自贸港 15% 企业所得税优惠。"
+        reason = "注册地不在海南，不能适用海南自贸港 15%；按法定 25% 计税。"
         disqualifiers = [{
             "id": "REG", "label": "注册主体", "detail": "注册地不在海南",
         }]
