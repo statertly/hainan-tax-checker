@@ -78,20 +78,21 @@ def _parse_json(text: str) -> dict:
 def chat_json(system: str, user: str, timeout: float = 8.0,
               max_tokens: int = 800) -> dict[str, Any]:
     cfg = config()
-    # JSON 抽取/复核走快模型：reasoning 模型在低 max_tokens 下会把
-    # 预算耗在 reasoning_content 上，content 为空，不能用于严格 JSON。
-    model = cfg.get("ask_model") or cfg.get("model")
+    # 默认模型支持关闭思考；JSON 任务不需要 reasoning。
+    model = cfg.get("model") or cfg.get("ask_model")
     msg = chat_messages(
         [{"role": "system", "content": system},
          {"role": "user", "content": user}],
         timeout=timeout, max_tokens=max_tokens, model=model,
+        enable_thinking=False,
     )
     return _parse_json(msg.get("content") or "")
 
 
 def chat_messages(messages: list[dict], tools: list[dict] | None = None,
                   timeout: float = 6.0, max_tokens: int = 800,
-                  model: str | None = None) -> dict[str, Any]:
+                  model: str | None = None,
+                  enable_thinking: bool | None = None) -> dict[str, Any]:
     """原始对话调用（供 agent 循环用）：返回 message dict，可能含 tool_calls。"""
     cfg = config()
     if not cfg:
@@ -105,6 +106,8 @@ def chat_messages(messages: list[dict], tools: list[dict] | None = None,
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
+    if enable_thinking is not None:
+        payload["enable_thinking"] = bool(enable_thinking)
     with httpx.Client(timeout=timeout) as client:
         resp = client.post(
             f"{cfg['base_url']}/chat/completions",
