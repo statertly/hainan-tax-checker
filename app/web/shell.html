@@ -102,6 +102,16 @@
           <!-- 排除依据框（仅 not_eligible / not_applicable 显示） -->
           <div class="disq-box" id="disqBox"></div>
 
+          <!-- 待确认项公开补证面板（仅非一票否决且存在 missing 项时自动触发） -->
+          <section class="sup-box" id="supplementBox" aria-label="公开渠道自动补证">
+            <div class="sup-head">
+              <span class="sup-status" id="supplementStatus">还有下文：等待补证检索</span>
+              <span class="side-hint" id="supplementMeta"></span>
+            </div>
+            <div class="sup-items" id="supplementItems"></div>
+            <div class="sup-links" id="supplementLinks"></div>
+          </section>
+
           <!-- 3 项关键事实摘要（单行去重，无冗余） -->
           <div class="kpi-grid" id="annualStrip">
             <div class="kpi-card" id="kpiCard1">
@@ -120,6 +130,26 @@
               <div class="kpi-sub" id="vWarnSub"></div>
             </div>
           </div>
+
+          <!-- 轻量 AI 证据问答（仅在提问后展开结果与可点击裁图引用，不影响首屏极简结构） -->
+          <section class="ask-section" id="askSection" aria-label="AI 证据问答">
+            <div class="ask-top-row">
+              <span class="ask-title">AI 证据问答 <span class="badge badge-ai" style="margin-left:0;">附页码裁图</span> <span class="llm-config-hint" id="askConfigHint">未配置模型，当前为模板回答</span></span>
+              <div class="ask-quick-pills">
+                <button type="button" class="ask-pill" onclick="quickAsk('为什么得出当前结论？请附原文页码')">为什么得出当前结论？</button>
+                <button type="button" class="ask-pill" onclick="quickAsk('还有哪些材料需要补充？')">还需补充哪些材料？</button>
+              </div>
+            </div>
+            <div class="ask-input-row">
+              <input id="askInput" type="text" placeholder="针对当前企业材料提问（如：为什么不能享受 15%？）" onkeydown="if(event.key==='Enter'){event.preventDefault();runAsk();}" />
+              <button type="button" class="primary btn-compact" id="btnAsk" onclick="runAsk()">提问</button>
+            </div>
+            <div class="ask-result" id="askResultBox">
+              <div class="ask-status" id="askStatus"></div>
+              <div class="ask-answer" id="askAnswer"></div>
+              <div class="ask-citations" id="askCitations"></div>
+            </div>
+          </section>
 
           <!-- 按需展开的 PDF 原文裁图框（点击任意 P.N 溯源/税率原文自动展开） -->
           <div class="proof-box" id="proofBox">
@@ -157,6 +187,10 @@
                   </div>
                   <div class="stat-strip" id="statGrid"></div>
                 </div>
+                <div class="ai-extract-row" id="aiExtractBar" style="display:none; margin-bottom: 10px;">
+                  <button type="button" class="btn-xs" id="btnAiExtract" onclick="runAiExtract()">尝试 AI 抽取未披露项</button>
+                  <span class="ai-extract-msg" id="aiExtractMsg"></span>
+                </div>
                 <div id="mainRows"></div>
               </div>
             </details>
@@ -193,6 +227,52 @@
                   <li>国家税务总局海南省税务局公告 2021年第1号（实质性运营四要素：生产经营、人员、账务、财产在自贸港）。</li>
                   <li>2022年第5号补充：一个纳税年度内至少3名（含）至30名（含）以上从业人员在自贸港居住满183天（按企业人数分档）。</li>
                 </ul>
+              </div>
+            </details>
+
+            <details class="detail-section" id="detailsLlmSettings">
+              <summary>
+                <span>模型接口设置（BYOK · 可选）</span>
+                <span class="summary-meta">
+                  <span id="llmStatusMeta">未配置 · 当前为模板回答</span>
+                  <span class="summary-chevron">▾</span>
+                </span>
+              </summary>
+              <div class="detail-body">
+                <div class="llm-form-grid">
+                  <div class="llm-field">
+                    <label for="llmBaseUrl">接口地址 (Base URL)</label>
+                    <input id="llmBaseUrl" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" />
+                  </div>
+                  <div class="llm-field">
+                    <label for="llmModelSelect">模型名称 (Model · 下拉推荐或手填)</label>
+                    <div class="llm-model-combo">
+                      <select id="llmModelSelect" onchange="onSelectLlmModel(this.value)">
+                        <option value="deepseek-v4.1-flash-1017">推荐 · deepseek-v4.1-flash-1017</option>
+                        <option value="__custom__">自定义手填…</option>
+                      </select>
+                      <input id="llmModel" type="text" placeholder="deepseek-v4.1-flash-1017" oninput="syncLlmModelSelect(this.value)" autocomplete="off" />
+                    </div>
+                  </div>
+                  <div class="llm-field">
+                    <label for="llmApiKey">API Key（本地保存 · 不回传明文）</label>
+                    <input id="llmApiKey" type="password" placeholder="未填写时自动使用模板核验回答" autocomplete="off" />
+                  </div>
+                  <div class="llm-field">
+                    <label for="llmAskModel">问答与补证快模型 (ask_model · 只读)</label>
+                    <input id="llmAskModel" type="text" readonly value="qwen-flash-2025-07-28" title="问答与待确认项公开补证总结默认使用快模型" />
+                  </div>
+                </div>
+                <div class="llm-actions">
+                  <button type="button" class="primary btn-compact" id="btnSaveLlm" onclick="saveLlmSettings()">保存设置</button>
+                  <button type="button" class="btn-compact" id="btnTestLlm" onclick="testLlmSettings()">测试连接</button>
+                  <span class="conf-tag" id="llmKeyMaskBadge">未配置密钥</span>
+                  <span class="llm-msg" id="llmMsg">未配置密钥时问答区仍会给出基于原文页码的模板回答。</span>
+                </div>
+                <details class="mini-tech-details" ontoggle="if(this.open) loadSupplementPrompt()">
+                  <summary>查看补证检索 Prompt 与公开来源手册</summary>
+                  <pre class="prompt-pre" id="supplementPromptPre">展开加载中…</pre>
+                </details>
               </div>
             </details>
           </div>
@@ -266,6 +346,8 @@
     let noticeList = [];
     let policyRefs = [];
     let isMockMode = (window.CL && window.CL.MODE === "mock");
+    let supplementCache = {};
+    let supplementSeq = 0;
 
     function escHtml(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -456,10 +538,13 @@
       liveTrace = [];
       liveArtifacts = [];
       noticeList = [];
+      supplementCache = {};
+      supplementSeq += 1;
       clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
       renderNotices();
+      clearAskBox();
       if (targetMode === "upload") {
         resultsById = {};
         activeIds = [];
@@ -926,6 +1011,11 @@
         : "运行后查看逐条明细";
 
       syncFilterTabs(checks.length, keyChecks.length, issueChecks.length);
+      const aiExtractBar = document.getElementById("aiExtractBar");
+      if (aiExtractBar) {
+        const hasMissing = missCnt > 0 && Boolean(resolveDocIdForCase(c));
+        aiExtractBar.style.display = hasMissing ? "inline-flex" : "none";
+      }
       document.getElementById("statGrid").innerHTML = [
         [String(checks.length || 0), "总项"],
         [String(passCnt + reportedCnt), "已支撑"],
@@ -945,11 +1035,14 @@
             : (refs.length > 1
               ? `<span class="src-group">${refs.map((x, i) => `<span class="tag-src" data-refs="${escHtml(JSON.stringify([x]))}" data-detail="${escHtml(ch.detail || "")}" onclick="handleRefEl(this)">P.${x.page} #${i + 1}</span>`).join("")}</span>`
               : `<span class="tag-src-none">${st === "missing" ? "待补证据" : (st === "reported" ? "已披露事实" : "综合项")}</span>`);
+          const aiBadge = (ch.source === "ai_fallback" || ch.source === "ai_extract" || ch.ai_extracted || ch.ai_extract)
+            ? `<span class="badge badge-ai">AI 抽取${refs.length ? ` · P.${refs[0].page}` : ""}</span>`
+            : "";
           return `
             <div class="item-line">
               <div>
                 <strong>${escHtml(ch.label)}</strong>
-                <span class="badge badge-${escHtml(st)}">${escHtml(STATUS_CN[st] || st)}</span>
+                <span class="badge badge-${escHtml(st)}">${escHtml(STATUS_CN[st] || st)}</span>${aiBadge}
                 <div class="item-detail">${escHtml(ch.detail || "")}</div>
               </div>
               ${btn}
@@ -966,17 +1059,603 @@
       if (policyRefs.length) {
         document.getElementById("policyList").innerHTML = policyRefs.map(p => `<li>${escHtml(p)}</li>`).join("");
       }
+      renderSupplementBox();
+    }
+
+    function safeHttpUrl(u) {
+      const s = String(u || "").trim();
+      return /^https?:\/\//i.test(s) ? s : "";
+    }
+
+    function shouldSupplementCase(c) {
+      if (!c) return false;
+      const dec = String(c.decision || "");
+      if (dec === "not_eligible" || dec === "not_applicable") return false;
+      const checks = Array.isArray(c.checks) ? c.checks : [];
+      return checks.some(x => x.status === "missing");
+    }
+
+    function renderSupplementBox() {
+      const box = document.getElementById("supplementBox");
+      if (!box) return;
+      const rid = curRunId || activeRunId;
+      const c = curCase ? resultsById[curCase] : null;
+      if (!rid || !shouldSupplementCase(c)) {
+        box.classList.remove("open");
+        return;
+      }
+      const key = `${rid}::${curCase}`;
+      const state = supplementCache[key];
+      if (!state) {
+        box.classList.remove("open");
+        return;
+      }
+      box.classList.add("open");
+      const stEl = document.getElementById("supplementStatus");
+      const metaEl = document.getElementById("supplementMeta");
+      const itemsEl = document.getElementById("supplementItems");
+      const linksEl = document.getElementById("supplementLinks");
+
+      const items = Array.isArray(state.items) ? state.items : [];
+      const links = Array.isArray(state.links) ? state.links : [];
+      const srcCount = items.reduce((acc, it) => acc + ((it.sources || []).length), 0);
+
+      if (state.status === "running") {
+        stEl.textContent = "还有下文：正在补证（检索巨潮公告等公开渠道）…";
+        stEl.className = "sup-status";
+        metaEl.textContent = "仅排查待确认项，不改动已有结论";
+      } else if (state.status === "done") {
+        if (srcCount > 0) {
+          stEl.textContent = `已找到 ${srcCount} 条补充材料`;
+          stEl.className = "sup-status is-done";
+        } else {
+          stEl.textContent = "公开渠道未检索到";
+          stEl.className = "sup-status is-empty";
+        }
+        metaEl.textContent = state.elapsed_ms ? `${state.elapsed_ms}ms · 仅供参考核验` : "仅供参考核验";
+      } else {
+        stEl.textContent = state.note || "公开渠道未检索到";
+        stEl.className = "sup-status is-empty";
+        metaEl.textContent = "";
+      }
+
+      if (items.length) {
+        itemsEl.innerHTML = items.map(it => {
+          const srcs = (it.sources || []).map(s => {
+            const url = safeHttpUrl(s.url);
+            if (!url) return "";
+            const prefix = s.site ? `[${s.site}] ` : "";
+            const dt = s.date ? ` (${s.date})` : "";
+            return `<a class="sup-src-chip" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">↗ ${escHtml(prefix + (s.title || "公告原文") + dt)}</a>`;
+          }).filter(Boolean).join("");
+          const foundBadge = it.found && srcs
+            ? '<span class="badge badge-reported">有公开线索</span>'
+            : '<span class="badge badge-pending">公开未命中</span>';
+          return `
+            <div class="sup-item">
+              <div class="sup-item-head">
+                <strong>${escHtml(it.label || it.check || "待确认项")}</strong>
+                ${foundBadge}
+              </div>
+              ${it.note ? `<div class="sup-note">${escHtml(it.note)}</div>` : ""}
+              ${srcs ? `<div class="sup-sources">${srcs}</div>` : ""}
+            </div>
+          `;
+        }).join("");
+      } else {
+        itemsEl.innerHTML = "";
+      }
+
+      const validLinks = links.map(l => {
+        const url = safeHttpUrl(l.url);
+        if (!url) return "";
+        return `<a class="sup-link-btn" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer">↗ ${escHtml(l.site || l.title || url)}</a>`;
+      }).filter(Boolean);
+      if (validLinks.length) {
+        linksEl.style.display = "flex";
+        linksEl.innerHTML = `<span class="sup-links-label">公开核查入口：</span>${validLinks.join("")}`;
+      } else {
+        linksEl.style.display = "none";
+        linksEl.innerHTML = "";
+      }
+    }
+
+    async function maybeRunSupplement() {
+      const rid = curRunId || activeRunId;
+      const cid = curCase;
+      const c = cid ? resultsById[cid] : null;
+      if (!rid || !cid || !shouldSupplementCase(c) || isMockMode) {
+        renderSupplementBox();
+        return;
+      }
+      const key = `${rid}::${cid}`;
+      if (supplementCache[key]) {
+        renderSupplementBox();
+        return;
+      }
+      const mySeq = ++supplementSeq;
+      const myBatch = batchSeq;
+      supplementCache[key] = { status: "running", items: [], links: [], elapsed_ms: 0 };
+      renderSupplementBox();
+
+      try {
+        const resp = await fetch("/api/supplement", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ run_id: rid, company_id: cid })
+        });
+        if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (myBatch !== batchSeq) return;
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const frames = buf.split(/\r?\n\r?\n/);
+          buf = frames.pop() || "";
+          for (const frame of frames) {
+            if (!frame.trim()) continue;
+            let evName = "message";
+            const dataLines = [];
+            for (const line of frame.split(/\r?\n/)) {
+              if (line.startsWith("event:")) evName = line.slice(6).trim();
+              else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+            }
+            let d = {};
+            try { d = JSON.parse(dataLines.join("\n")); } catch (_) {}
+            const entry = supplementCache[key];
+            if (!entry) return;
+            if (evName === "supplement_item") {
+              entry.items.push(d);
+            } else if (evName === "supplement_done") {
+              if (Array.isArray(d.items) && d.items.length) entry.items = d.items;
+              if (Array.isArray(d.links)) entry.links = d.links;
+              entry.elapsed_ms = d.elapsed_ms || 0;
+              entry.note = d.note || "";
+              entry.status = d.error ? "error" : "done";
+            }
+            if (curCase === cid && (curRunId || activeRunId) === rid) {
+              renderSupplementBox();
+            }
+          }
+        }
+        const finalEntry = supplementCache[key];
+        if (finalEntry && finalEntry.status === "running") {
+          finalEntry.status = "done";
+          if (curCase === cid && (curRunId || activeRunId) === rid) renderSupplementBox();
+        }
+      } catch (e) {
+        if (myBatch !== batchSeq) return;
+        supplementCache[key] = { status: "error", items: [], links: [], note: `公开补证检索未完成（${e.message || e}）` };
+        if (curCase === cid && mySeq === supplementSeq) renderSupplementBox();
+      }
+    }
+
+    const AI_FIELD_LABELS = {
+      revenue: "营业收入（AI 补抽）",
+      profit: "利润总额（AI 补抽）",
+      income_tax: "所得税费用（AI 补抽）",
+      rate: "适用税率（AI 补抽）",
+      main_business: "主营业务（AI 补抽）",
+      registered_address: "注册地址（AI 补抽）",
+      registered_capital: "注册资本（AI 补抽）",
+      employees: "员工人数（AI 补抽）",
+      taxable_income: "应纳税所得额（AI 补抽）"
+    };
+
+    function resolveDocIdForCase(c) {
+      if (!c) return "";
+      for (const ch of (c.checks || [])) {
+        const refs = ch.evidence_refs || [];
+        if (refs.length && refs[0].doc_id) return String(refs[0].doc_id);
+      }
+      const cid = String(c.company_id || curCase || "");
+      if (cid.startsWith("up-")) return cid;
+      if (inputMode === "upload" && activeUploadId) {
+        const idx = activeIds.indexOf(curCase);
+        return `up-${activeUploadId}-${(idx >= 0 ? idx : 0) + 1}`;
+      }
+      return cid;
+    }
+
+    function missingAiFieldsForCase(c) {
+      const checks = (c && c.checks) || [];
+      const missIds = new Set(checks.filter(x => x.status === "missing").map(x => x.id));
+      const fields = [];
+      if (missIds.has("RATE") || missIds.has("TAX")) fields.push("rate");
+      if (missIds.has("CATALOG") || missIds.has("MAIN_BUSINESS")) fields.push("main_business");
+      if (missIds.has("REG")) fields.push("registered_address");
+      if (missIds.has("CAPITAL")) fields.push("registered_capital");
+      if (missIds.has("FIN")) fields.push("revenue", "profit", "income_tax");
+      if (missIds.has("PERSONNEL")) fields.push("employees");
+      return fields.length ? Array.from(new Set(fields)).slice(0, 8) : ["rate", "main_business", "revenue", "profit"];
+    }
+
+    async function runAiExtract() {
+      const c = curCase ? resultsById[curCase] : null;
+      const doc_id = resolveDocIdForCase(c);
+      const msgEl = document.getElementById("aiExtractMsg");
+      if (!c || !doc_id) {
+        if (msgEl) msgEl.textContent = "未找到可抽取的文档 ID";
+        return;
+      }
+      const fields = missingAiFieldsForCase(c);
+      if (msgEl) msgEl.textContent = "正在尝试用模型兜底抽取未披露字段…";
+      try {
+        const resp = await fetch("/api/ai/extract", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ doc_id, fields })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        if (data.available === false || data.mode === "disabled") {
+          if (msgEl) msgEl.textContent = "未配置模型密钥（disabled），当前保持原有未披露状态。";
+          return;
+        }
+        if (data.mode === "error") {
+          if (msgEl) msgEl.textContent = "模型暂未就绪或连接受限，已保持原有未披露状态（可稍后重试或检查设置）。";
+          return;
+        }
+        const items = Array.isArray(data.items) ? data.items : [];
+        if (!items.length) {
+          if (msgEl) msgEl.textContent = "候选页中未检索到可回查原文的补充字段。";
+          return;
+        }
+        c.checks = Array.isArray(c.checks) ? [...c.checks] : [];
+        items.forEach(it => {
+          const id = `AI_${String(it.field || "FIELD").toUpperCase()}`;
+          const existingIdx = c.checks.findIndex(x => x.id === id);
+          const row = {
+            id,
+            label: AI_FIELD_LABELS[it.field] || `${it.field}（AI 补抽）`,
+            status: "reported",
+            source: it.source || "ai_fallback",
+            detail: `${it.value || ""}${it.quote ? `（原文：${it.quote}）` : ""}`,
+            evidence_refs: (it.page && Array.isArray(it.bbox))
+              ? [{ doc_id, page: it.page, bbox: it.bbox, space: "pdf_pt" }]
+              : []
+          };
+          if (existingIdx >= 0) c.checks[existingIdx] = row;
+          else c.checks.push(row);
+        });
+        if (msgEl) msgEl.textContent = `已补抽 ${items.length} 项（均已回查原文坐标，不改变资格结论）。`;
+        renderCase();
+      } catch (e) {
+        if (msgEl) msgEl.textContent = `AI 兜底抽取未完成：${e.message || e}`;
+      }
     }
 
     function pickCase(k) {
       curCase = k;
+      clearAskBox();
       clearProofDisplay(`已切换至 ${k}，点击任意「P.N 税率原文」或核查明细中的「P.N 溯源」即可裁图。`);
       renderCase();
+      maybeRunSupplement();
     }
 
     function filterMode(m) {
       rowFilter = m;
       renderCase();
+    }
+
+    let askSeq = 0;
+
+    function clearAskBox() {
+      askSeq += 1;
+      const aiMsg = document.getElementById("aiExtractMsg");
+      if (aiMsg) aiMsg.textContent = "";
+      const box = document.getElementById("askResultBox");
+      const st = document.getElementById("askStatus");
+      const ans = document.getElementById("askAnswer");
+      const cits = document.getElementById("askCitations");
+      if (box) box.classList.remove("open");
+      if (st) { st.textContent = ""; st.className = "ask-status"; }
+      if (ans) ans.textContent = "";
+      if (cits) cits.innerHTML = "";
+    }
+
+    function renderAskCitations(list) {
+      const box = document.getElementById("askCitations");
+      if (!box) return;
+      const items = Array.isArray(list) ? list : [];
+      if (!items.length) {
+        box.innerHTML = "";
+        return;
+      }
+      box.innerHTML = items.map(c => {
+        const page = c.page || "?";
+        const quote = String(c.quote || c.text || "").trim();
+        const shortQuote = quote.length > 26 ? quote.slice(0, 26) + "…" : quote;
+        const hasBbox = c.doc_id && c.page && Array.isArray(c.bbox) && c.bbox.length === 4;
+        if (hasBbox) {
+          const ref = [{ doc_id: c.doc_id, page: c.page, bbox: c.bbox, space: c.space || "pdf_pt" }];
+          const label = shortQuote ? `P.${page} · ${shortQuote}` : `P.${page} 查看原文截图`;
+          return `<span class="cite-chip" data-refs="${escHtml(JSON.stringify(ref))}" data-detail="${escHtml(quote || `P.${page} 引用原文`)}" onclick="handleRefEl(this)">📄 ${escHtml(label)}</span>`;
+        }
+        return `<span class="tag-src-none">P.${escHtml(String(page))}${shortQuote ? " · " + escHtml(shortQuote) : ""}</span>`;
+      }).join("");
+    }
+
+    function quickAsk(q) {
+      const inp = document.getElementById("askInput");
+      if (inp) inp.value = q;
+      runAsk();
+    }
+
+    async function runAsk() {
+      const inp = document.getElementById("askInput");
+      const q = (inp ? inp.value : "").trim();
+      const box = document.getElementById("askResultBox");
+      const st = document.getElementById("askStatus");
+      const ans = document.getElementById("askAnswer");
+      const cits = document.getElementById("askCitations");
+      if (!q) {
+        if (box) box.classList.add("open");
+        if (st) { st.textContent = "请输入要询问的问题"; st.className = "ask-status is-error"; }
+        return;
+      }
+      const rid = curRunId || activeRunId;
+      if (!rid) {
+        if (box) box.classList.add("open");
+        if (st) { st.textContent = "请先运行「体验预设样例」或「用这些文件分析」，完成后即可基于本次档案提问"; st.className = "ask-status is-error"; }
+        return;
+      }
+      const mySeq = ++askSeq;
+      if (box) box.classList.add("open");
+      if (st) { st.textContent = "正在检索当前企业已抽取材料与原文页…"; st.className = "ask-status"; }
+      if (ans) ans.textContent = "";
+      if (cits) cits.innerHTML = "";
+
+      const handleEvent = (evName, payload) => {
+        if (mySeq !== askSeq) return;
+        const d = payload || {};
+        if (evName === "stage") {
+          const toolTxt = d.tool ? ` · ${d.tool}` : "";
+          st.textContent = `检索与核验 (${d.step || "?"}${toolTxt})：${d.status || d.name || "运行中"}`;
+        } else if (evName === "answer") {
+          const txt = typeof d === "string" ? d : (d.text ?? d.answer ?? d.delta ?? "");
+          if (d.delta && !d.text && !d.answer) {
+            ans.textContent += txt;
+          } else if (txt) {
+            ans.textContent = txt;
+          }
+          if (Array.isArray(d.citations)) renderAskCitations(d.citations);
+        } else if (evName === "citations") {
+          const arr = Array.isArray(d) ? d : (d.citations || d.items || []);
+          renderAskCitations(arr);
+        } else if (evName === "error") {
+          st.textContent = d.message || d.detail || "提问失败";
+          st.className = "ask-status is-error";
+        } else if (evName === "done") {
+          if (d.answer && !ans.textContent) ans.textContent = d.answer;
+          if (Array.isArray(d.citations)) renderAskCitations(d.citations);
+          const msTxt = d.latency_ms ? `${d.latency_ms}ms` : (d.elapsed_ms ? `${d.elapsed_ms}ms` : "");
+          st.textContent = (d.mode === "fallback" || d.mode === "template")
+            ? `已基于本次核验原文作答（模板模式${msTxt ? ` · ${msTxt}` : ""}）`
+            : `已核验原文作答${msTxt ? ` (${msTxt})` : ""}`;
+        }
+      };
+
+      try {
+        const resp = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ run_id: rid, company_id: curCase, question: q })
+        });
+        if (!resp.ok) {
+          let errMsg = `HTTP ${resp.status}`;
+          try { const eb = await resp.json(); errMsg = eb.detail || eb.message || errMsg; } catch (_) {}
+          throw new Error(errMsg);
+        }
+        const ctype = (resp.headers.get("content-type") || "").toLowerCase();
+        if (ctype.includes("application/json")) {
+          const j = await resp.json();
+          handleEvent("done", j);
+          return;
+        }
+        if (!resp.body) throw new Error("空响应流");
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (mySeq !== askSeq) return;
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const frames = buf.split(/\r?\n\r?\n/);
+          buf = frames.pop() || "";
+          for (const frame of frames) {
+            if (!frame.trim()) continue;
+            let evName = "message";
+            const dataLines = [];
+            for (const line of frame.split(/\r?\n/)) {
+              if (line.startsWith("event:")) evName = line.slice(6).trim();
+              else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+            }
+            const rawData = dataLines.join("\n");
+            let parsed = rawData;
+            try { parsed = JSON.parse(rawData); } catch (_) {}
+            handleEvent(evName, parsed);
+          }
+        }
+        if (mySeq === askSeq && st.textContent.startsWith("正在")) {
+          st.textContent = "已核验作答";
+        }
+      } catch (e) {
+        if (mySeq !== askSeq) return;
+        st.textContent = `问答请求失败：${e.message || e}`;
+        st.className = "ask-status is-error";
+      }
+    }
+
+    function onSelectLlmModel(val) {
+      const inp = document.getElementById("llmModel");
+      if (!inp) return;
+      if (val === "__custom__") {
+        inp.focus();
+        inp.select();
+        return;
+      }
+      inp.value = val;
+    }
+
+    function syncLlmModelSelect(val) {
+      const sel = document.getElementById("llmModelSelect");
+      if (!sel) return;
+      const v = String(val || "").trim();
+      const matched = Array.from(sel.options).some(o => o.value === v);
+      sel.value = matched ? v : "__custom__";
+    }
+
+    function applyLlmStatusUI(data) {
+      const meta = document.getElementById("llmStatusMeta");
+      const hint = document.getElementById("askConfigHint");
+      const baseInp = document.getElementById("llmBaseUrl");
+      const modelInp = document.getElementById("llmModel");
+      const askModelInp = document.getElementById("llmAskModel");
+      const keyInp = document.getElementById("llmApiKey");
+      const maskBadge = document.getElementById("llmKeyMaskBadge");
+      const d = data || {};
+      if (baseInp && d.base_url !== undefined) baseInp.value = d.base_url || "";
+      if (modelInp && d.model !== undefined) {
+        modelInp.value = d.model || "";
+        syncLlmModelSelect(modelInp.value);
+      }
+      if (askModelInp && d.ask_model !== undefined) {
+        askModelInp.value = d.ask_model || "qwen-flash-2025-07-28";
+      }
+      if (keyInp) {
+        keyInp.value = "";
+        keyInp.placeholder = d.has_key
+          ? `已配置（${d.key_mask || "****"}），留空保持不变`
+          : "未填写时自动使用模板核验回答";
+      }
+      if (maskBadge) {
+        maskBadge.textContent = d.has_key ? `密钥：${d.key_mask || "已保存"}` : "未配置密钥";
+      }
+      if (d.has_key) {
+        const m = d.model || "自定义模型";
+        if (meta) meta.textContent = `已配置 · ${m}`;
+        if (hint) { hint.textContent = `模型已配置 · ${m}`; hint.className = "llm-config-hint is-ready"; }
+      } else {
+        if (meta) meta.textContent = "未配置 · 当前为模板回答";
+        if (hint) { hint.textContent = "未配置模型，当前为模板回答"; hint.className = "llm-config-hint"; }
+      }
+    }
+
+    async function loadSupplementPrompt() {
+      const pre = document.getElementById("supplementPromptPre");
+      if (!pre || pre.dataset.loaded === "1") return;
+      try {
+        const resp = await fetch("/api/prompt/supplement");
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        pre.textContent = `【补证检索 System Prompt】\n${data.system || ""}\n\n${data.directory || ""}`;
+        pre.dataset.loaded = "1";
+      } catch (e) {
+        pre.textContent = `加载失败：${e.message || e}`;
+      }
+    }
+
+    async function loadLlmModels() {
+      const sel = document.getElementById("llmModelSelect");
+      const inp = document.getElementById("llmModel");
+      if (!sel) return;
+      try {
+        const resp = await fetch("/api/settings/llm/models");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const rec = Array.isArray(data.recommended) ? data.recommended : [];
+        const all = Array.isArray(data.models) ? data.models : [];
+        const defModel = data.default || "deepseek-v4.1-flash-1017";
+        const seen = new Set();
+        const opts = [];
+        const addOpt = (m, label) => {
+          if (!m || seen.has(m)) return;
+          seen.add(m);
+          opts.push(`<option value="${escHtml(m)}">${escHtml(label)}</option>`);
+        };
+        addOpt(defModel, `默认 · ${defModel}`);
+        rec.forEach(m => addOpt(m, `推荐 · ${m}`));
+        all.forEach(m => addOpt(m, m));
+        opts.push('<option value="__custom__">自定义手填…</option>');
+        sel.innerHTML = opts.join("");
+        if (inp && !inp.value.trim()) inp.value = defModel;
+        syncLlmModelSelect(inp ? inp.value : defModel);
+      } catch (_) {}
+    }
+
+    async function loadLlmSettings() {
+      try {
+        const resp = await fetch("/api/settings/llm");
+        if (!resp.ok) { applyLlmStatusUI({ has_key: false }); return; }
+        const data = await resp.json();
+        applyLlmStatusUI(data);
+        loadLlmModels();
+      } catch (_) {
+        applyLlmStatusUI({ has_key: false });
+      }
+    }
+
+    async function saveLlmSettings() {
+      const base_url = (document.getElementById("llmBaseUrl")?.value || "").trim();
+      const model = (document.getElementById("llmModel")?.value || "").trim();
+      const api_key = (document.getElementById("llmApiKey")?.value || "").trim();
+      const msgEl = document.getElementById("llmMsg");
+      if (msgEl) { msgEl.textContent = "正在保存配置…"; msgEl.className = "llm-msg"; }
+      try {
+        const payload = { base_url, model };
+        if (api_key) payload.api_key = api_key;
+        const resp = await fetch("/api/settings/llm", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || data.message || `HTTP ${resp.status}`);
+        applyLlmStatusUI(data);
+        if (msgEl) {
+          msgEl.textContent = data.has_key
+            ? `已保存（${data.key_mask || "密钥已加密/掩码"}），后续问答将启用模型。`
+            : "已保存配置（未填写密钥，问答区保持模板核验回答）。";
+          msgEl.className = "llm-msg is-ok";
+        }
+      } catch (e) {
+        if (msgEl) {
+          msgEl.textContent = `保存未完成（${e.message || e}），当前继续使用模板核验回答。`;
+          msgEl.className = "llm-msg is-error";
+        }
+      }
+    }
+
+    async function testLlmSettings() {
+      const msgEl = document.getElementById("llmMsg");
+      const api_key = (document.getElementById("llmApiKey")?.value || "").trim();
+      if (msgEl) { msgEl.textContent = "正在检查模型接口配置…"; msgEl.className = "llm-msg"; }
+      try {
+        if (api_key) await saveLlmSettings();
+        const resp = await fetch("/api/settings/llm");
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        applyLlmStatusUI(data);
+        if (msgEl) {
+          if (data.has_key) {
+            msgEl.textContent = `配置有效（来源：${data.source || "saved"}，${data.key_mask || "已配置"}），可在上方提问验证模型回答。`;
+            msgEl.className = "llm-msg is-ok";
+          } else {
+            msgEl.textContent = "未配置 API Key，当前为模板核验回答（无需密钥即可正常使用）。";
+            msgEl.className = "llm-msg";
+          }
+        }
+      } catch (e) {
+        if (msgEl) {
+          msgEl.textContent = `检查失败（${e.message || e}），当前继续使用模板核验回答。`;
+          msgEl.className = "llm-msg is-error";
+        }
+      }
     }
 
     function showProofRefs(source_refs, txt) {
@@ -1015,10 +1694,13 @@
       liveTrace = [];
       liveArtifacts = [];
       noticeList = [];
+      supplementCache = {};
+      supplementSeq += 1;
       clearProofDisplay();
       renderLiveTrace();
       renderDownloads();
       renderNotices();
+      clearAskBox();
       if (inputMode === "upload") {
         resultsById = {};
         activeIds = [];
@@ -1201,6 +1883,7 @@
       }
       renderCase();
       renderLiveTrace();
+      maybeRunSupplement();
     });
 
     // Drag-and-drop & file picker wiring
@@ -1254,6 +1937,7 @@
 
     renderUploadList();
     renderCase();
+    loadLlmSettings();
   </script>
 </body>
 </html>

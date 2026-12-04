@@ -25,6 +25,13 @@ import pymupdf
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+
+from app import ask as ask_mod
+from app import llm
+from app import prompts
+from app import supplement as supplement_mod
+from app.t003 import ai_extract
 
 BASE = Path(__file__).resolve().parent          # .../entry/app
 ROOT = BASE.parent                              # .../entry
@@ -45,7 +52,6 @@ STATIC_DOCS = {
 
 try:  # H1 的 pipeline（兼容两种接口：iter_run 旧版 / run_events 新版）
     from app.pipeline import iter_run as _iter_run  # type: ignore
-
     _run_events = None
     PIPELINE_STATUS = "ok"
     PIPELINE_ERROR = ""
@@ -66,6 +72,7 @@ app = FastAPI(title="CodeLand T003")
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 RUNS: dict[str, dict[str, Any]] = {}
+_MODELS_CACHE: dict[str, Any] = {}
 UPLOADS: dict[str, dict[str, Any]] = {}
 UPLOADS_INDEX = UPLOADS_DIR / "index.json"
 
@@ -310,6 +317,14 @@ def api_events(run_id: str) -> StreamingResponse:
             events = (_iter_run(doc_paths, options, run_id) if _iter_run
                       else _run_events(str(body.get("case", "t003")), str(body.get("note", ""))))
             for name, data in events:
+                if name in ("resource", "result") and (data.get("id") or data.get("title")):
+                    lst = rec.setdefault("resources", [])
+                    for i, old in enumerate(lst):
+                        if old.get("id") == data.get("id"):
+                            lst[i] = data
+                            break
+                    else:
+                        lst.append(data)
                 if name == "artifact":
                     path = Path(data.get("path", ""))
                     kind = str(data.get("kind") or path.suffix.lstrip("."))
@@ -324,6 +339,202 @@ def api_events(run_id: str) -> StreamingResponse:
             yield pack("done", {"error": True, "elapsed_ms": int((time.time() - t0) * 1000)})
 
     return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.get("/api/settings/llm")
+def api_llm_get() -> dict:
+    """返回当前 LLM 配置（不含明文 key）。"""
+    return llm.public_config()
+
+
+@app.get("/api/settings/llm/models")
+def api_llm_models() -> dict:
+    """暴露可选模型列表（代理 /models，5 分钟缓存）；默认推荐 DS1017。"""
+    cfg = llm.config()
+    fallback = {"models": [], "default": llm.DEFAULT_MODEL,
+                "recommended": ["deepseek-v4.1-flash-1017"], "configured": bool(cfg)}
+    if not cfg.get("api_key") or not cfg.get("base_url"):
+        return fallback
+    now = time.time()
+    cached = _MODELS_CACHE.get("data")
+    if cached and now - _MODELS_CACHE.get("ts", 0) < 300:
+        return cached
+    try:
+        import httpx
+        with httpx.Client(timeout=8) as client:
+            resp = client.get(f"{cfg['base_url']}/models",
+                              headers={"Authorization": f"Bearer {cfg['api_key']}"})
+        ids = [str(m.get("id")) for m in (resp.json().get("data") or []) if m.get("id")]
+        out = {"models": ids, "default": llm.DEFAULT_MODEL,
+               "recommended": [m for m in ids if "deepseek" in m.lower()][:5] or [llm.DEFAULT_MODEL],
+               "configured": True}
+        _MODELS_CACHE["data"] = out
+        _MODELS_CACHE["ts"] = now
+        return out
+    except Exception as exc:
+        fallback["error"] = f"{type(exc).__name__}"
+        return fallback
+
+
+@app.post("/api/settings/llm")
+async def api_llm_set(req: Request) -> dict:
+    """BYOK 设置口：写入 .runtime/llm.json（gitignore，不入库）。"""
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    return llm.save_config(str(body.get("base_url") or ""),
+                           str(body.get("api_key") or ""),
+                           str(body.get("model") or ""))
+
+
+def _ask_response(run_id: str, question: str, company_id: str) -> StreamingResponse:
+    rec = RUNS.get(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"unknown run_id: {run_id}")
+    resources = list(rec.get("resources") or [])
+    cid = (company_id or "").strip()
+    if cid:
+        picked = [r for r in resources if str(r.get("id")) == cid]
+        resources = picked or resources
+
+    async def gen():
+        t0 = time.time()
+
+        def pack_(name: str, data: dict) -> str:
+            payload = dict(data)
+            payload.setdefault("run_id", run_id)
+            return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        yield pack_("stage", {"name": "retrieve", "status": "done"})
+        try:
+            out = await run_in_threadpool(ask_mod.answer, question, resources, _resolve_doc)
+        except Exception as exc:  # 问答失败不影响主流程
+            yield pack_("answer", {"text": f"问答暂不可用（{type(exc).__name__}）。", "mode": "error"})
+            yield pack_("citations", {"items": []})
+            yield pack_("done", {"error": True, "elapsed_ms": int((time.time() - t0) * 1000)})
+            return
+        yield pack_("answer", {"text": out.get("answer") or "", "mode": out.get("mode", "template"),
+                               "fallback_detail": out.get("fallback_detail")})
+        yield pack_("citations", {"items": out.get("citations") or []})
+        yield pack_("done", {"elapsed_ms": out.get("elapsed_ms") or int((time.time() - t0) * 1000),
+                             "mode": out.get("mode", "template")})
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.post("/api/ask")
+async def api_ask(req: Request) -> StreamingResponse:
+    """对某次 run 的结果提问：answer + citations（带 bbox）。"""
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    question = str(body.get("question") or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question is required")
+    return _ask_response(str(body.get("run_id") or "").strip(), question,
+                         str(body.get("company_id") or ""))
+
+
+@app.get("/api/ask")
+def api_ask_get(run_id: str = "", question: str = "", company_id: str = "") -> StreamingResponse:
+    """EventSource 友好入口（GET，参数在 query）。"""
+    if not question.strip():
+        raise HTTPException(status_code=400, detail="question is required")
+    return _ask_response(run_id.strip(), question.strip(), company_id)
+
+
+@app.post("/api/ai/extract")
+async def api_ai_extract(req: Request) -> dict:
+    """工具补齐：只在确定性解析 missing 时，用 LLM 从候选页兜底抽字段。"""
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    doc_id = str(body.get("doc_id") or "").strip()
+    if not doc_id:
+        raise HTTPException(status_code=400, detail="doc_id is required")
+    path = _resolve_doc(doc_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail=f"unknown doc_id: {doc_id}")
+    if not llm.available():
+        return {"available": False, "mode": "disabled", "items": []}
+    fields = body.get("fields") or [
+        "revenue", "profit", "income_tax", "rate", "main_business",
+        "registered_address", "registered_capital", "employees",
+    ]
+    fields = [str(f) for f in fields if isinstance(f, str)][:8]
+    try:
+        items = await run_in_threadpool(
+            ai_extract.extract_fields, str(path), doc_id, fields)
+    except Exception as exc:
+        return {"available": True, "mode": "error", "items": [],
+                "error": f"{type(exc).__name__}"}
+    return {"available": True, "mode": "ai" if items else "empty", "items": items}
+
+
+@app.get("/api/prompt/supplement")
+def api_prompt_supplement() -> dict:
+    """导出补证 prompt 与公开来源手册（可复制到别处用）。"""
+    return {"system": prompts.SUPPLEMENT_SYSTEM, "directory": prompts.SOURCE_DIRECTORY,
+            "ask_system": prompts.ASK_SYSTEM}
+
+
+def _supplement_response(run_id: str, company_id: str) -> StreamingResponse:
+    rec = RUNS.get(run_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"unknown run_id: {run_id}")
+    resources = list(rec.get("resources") or [])
+    company = supplement_mod.pick_company(resources, company_id)
+
+    async def gen():
+        t0 = time.time()
+
+        def pack_(name: str, data: dict) -> str:
+            payload = dict(data)
+            payload.setdefault("run_id", run_id)
+            return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        yield pack_("supplement_stage", {"name": "search", "status": "running"})
+        try:
+            out = await run_in_threadpool(supplement_mod.supplement, company)
+        except Exception as exc:
+            yield pack_("supplement_done", {"items": [], "links": [], "error": f"{type(exc).__name__}"})
+            return
+        for item in out.get("items") or []:
+            yield pack_("supplement_item", item)
+        yield pack_("supplement_done", {
+            "items": out.get("items") or [], "links": out.get("links") or [],
+            "skipped": out.get("skipped"), "note": out.get("note"),
+            "company": out.get("company"),
+            "elapsed_ms": out.get("elapsed_ms") or int((time.time() - t0) * 1000)})
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.get("/api/supplement")
+def api_supplement_get(run_id: str = "", company_id: str = "") -> StreamingResponse:
+    """对某次 run 的待确认项补证（EventSource 友好）。"""
+    return _supplement_response(run_id.strip(), company_id.strip())
+
+
+@app.post("/api/supplement")
+async def api_supplement_post(req: Request) -> StreamingResponse:
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body must be UTF-8 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    return _supplement_response(str(body.get("run_id") or "").strip(),
+                                str(body.get("company_id") or "").strip())
 
 
 @app.post("/api/rerun")
