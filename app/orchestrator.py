@@ -168,9 +168,15 @@ def run_parallel(paths: list[str], year: str | None = None, name_hint: str = "")
             def resolve(doc_id: str):
                 try:
                     idx = int(str(doc_id).rsplit("-", 1)[1]) - 1
+                    if 0 <= idx < len(paths):
+                        return paths[idx]
                 except (ValueError, IndexError):
-                    return None
-                return paths[idx] if 0 <= idx < len(paths) else None
+                    pass
+                for p in paths:
+                    stem = Path(p).stem
+                    if doc_id == stem or doc_id == Path(p).name or doc_id in stem:
+                        return p
+                return None
             rv = review_mod.review_result(companies[0], resolve)
             review_status = rv.get("status", "ok")
             companies[0]["review"] = rv

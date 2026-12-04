@@ -119,7 +119,7 @@ TOOLS = [
 
 
 def _resolve(doc_id: str):
-    """doc_id -> 本地 PDF 路径（up-<ref>-n 或 A/B/C）。"""
+    """doc_id -> 本地 PDF 路径（up-<ref>-n、A/B/C 或 MCP 文件名）。"""
     for rec in _RUNS.values():
         paths = rec.get("paths") or []
         if doc_id.startswith("up-"):
@@ -133,6 +133,11 @@ def _resolve(doc_id: str):
             hits = sorted(ARCHIVES.glob(f"{doc_id}-*.pdf"))
             if hits:
                 return hits[0]
+        # MCP 直接传路径时，ref.doc_id 可能是 PDF stem（如“海南航空”）
+        for path in paths:
+            stem = Path(path).stem
+            if doc_id == stem or doc_id == Path(path).name or doc_id in stem:
+                return Path(path)
     return None
 
 
