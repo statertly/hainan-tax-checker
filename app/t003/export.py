@@ -52,7 +52,7 @@ def export_xlsx(results: list[dict], out_path: str) -> str:
     wb = Workbook()
     ws = wb.active
     ws.title = "三态总表"
-    headers = ["公司", "政策结论", "置信度", "概率", "判定说明", "报告期", "母公司披露税率", "资格核验",
+    headers = ["公司", "政策结论", "证据强度", "可享受可能性", "判定说明", "报告期", "母公司披露税率", "资格核验",
                "主营收入占比", "人员（183 天）", "负面清单", "应纳税所得额", "15%税额",
                "25%税额", "差额/风险", "适用税率"]
     ws.append(headers)
@@ -179,8 +179,8 @@ def export_docx(results: list[dict], out_path: str) -> str:
         run.bold = True
         run.font.color.rgb = RGBColor(0x1F, 0x29, 0x37)
         dp = doc.add_paragraph()
-        prob = f"，概率 {r.get('probability')}%" if r.get("probability") is not None else ""
-        dr = dp.add_run(f"政策结论：{r.get('decision_label', '')}（置信度 {r.get('decision_confidence', '')}{prob}）")
+        prob = f"，可享受可能性 {r.get('probability')}%" if r.get("probability") is not None else ""
+        dr = dp.add_run(f"政策结论：{r.get('decision_label', '')}（证据强度 {r.get('decision_confidence', '')}{prob}）")
         dr.bold = True
         if r.get("decision_reason"):
             doc.add_paragraph(r["decision_reason"])

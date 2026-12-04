@@ -79,7 +79,7 @@
           </div>
 
           <div class="value-banner">
-            <div class="vb" id="verdictCard"><span id="verdictCardTitle">政策结论</span><strong id="vCount">待运行</strong><div class="vb-sub" id="vReason"></div></div>
+            <div class="vb" id="verdictCard"><span id="verdictCardTitle">政策结论</span><strong id="vCount">待运行</strong><div class="vb-sub" id="vReason"></div><div class="vb-sub" id="vMetricNote" style="opacity:0.82;"></div></div>
             <div class="vb" id="taxCard"><span id="taxCardTitle">15% vs 25% 税额对比</span><strong id="vTax">—</strong></div>
             <div class="vb warn" id="warnCard"><span id="warnCardTitle">建议留存备查 / 待补</span><strong id="vWarn">—</strong></div>
           </div>
@@ -677,6 +677,8 @@
           : (awaitingReupload ? (stagedFiles.length ? "旧结果已失效，请点击「用这些文件分析」" : "待选择 PDF 或切回预设样例") : "解析中 / 等待结果");
         const vR = document.getElementById("vReason");
         if (vR) vR.textContent = "";
+        const vN = document.getElementById("vMetricNote");
+        if (vN) vN.textContent = "";
         document.getElementById("vTax").textContent = "—";
         document.getElementById("vWarn").textContent = "—";
         const dBox = document.getElementById("disqBox");
@@ -729,8 +731,8 @@
       }
       const vCountEl = document.getElementById("vCount");
       if (c.decision_label) {
-        const confTag = c.decision_confidence ? ` <small class="conf-tag">置信度 ${escHtml(c.decision_confidence)}</small>` : "";
-        const probTag = (c.probability !== undefined && c.probability !== null) ? ` <small class="conf-tag">概率 ${escHtml(String(c.probability))}%</small>` : "";
+        const confTag = c.decision_confidence ? ` <small class="conf-tag">证据强度 ${escHtml(c.decision_confidence)}</small>` : "";
+        const probTag = (c.probability !== undefined && c.probability !== null) ? ` <small class="conf-tag">可享受可能性 ${escHtml(String(c.probability))}%</small>` : "";
         vCountEl.innerHTML = escHtml(c.decision_label) + confTag + probTag;
       } else {
         vCountEl.textContent = c.verdict_label || "待运行";
@@ -738,6 +740,10 @@
       const vReasonEl = document.getElementById("vReason");
       if (vReasonEl) {
         vReasonEl.textContent = c.decision_reason || "";
+      }
+      const vNoteEl = document.getElementById("vMetricNote");
+      if (vNoteEl) {
+        vNoteEl.textContent = c.decision_label ? "可享受可能性按现有材料估算；证据强度指支撑该判断的材料强度。" : "";
       }
       const disqBox = document.getElementById("disqBox");
       const disqs = Array.isArray(c.disqualifiers) ? c.disqualifiers : [];
