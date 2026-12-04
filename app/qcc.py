@@ -5,6 +5,7 @@ Token 只从环境变量或 entry/.runtime/qcc.json 读取；不写入仓库、�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ SERVERS = {
     "risk": f"{BASE}/risk/stream",
 }
 TIMEOUT = 8.0
+CACHE_DIR = Path(__file__).resolve().parents[1] / ".runtime" / "qcc_cache"
 
 
 def _token() -> str:
@@ -34,7 +36,22 @@ def available() -> bool:
     return bool(_token())
 
 
+def _cache_path(server: str, name: str, args: dict) -> Path:
+    raw = json.dumps([server, name, args], ensure_ascii=False, sort_keys=True)
+    digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
+    return CACHE_DIR / f"{server}-{name}-{digest}.json"
+
+
 def _call(server: str, name: str, args: dict) -> dict:
+    cache = _cache_path(server, name, args)
+    if cache.exists():
+        try:
+            return json.loads(cache.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    # 演示/开发默认不打真实请求；显式 QCC_LIVE=1 才调用，避免烧积分。
+    if os.environ.get("QCC_LIVE", "0").strip() != "1":
+        return {}
     token = _token()
     if not token:
         return {}
@@ -63,9 +80,14 @@ def _call(server: str, name: str, args: dict) -> dict:
             for block in content:
                 if block.get("type") == "text":
                     try:
-                        return json.loads(block.get("text") or "{}")
+                        result = json.loads(block.get("text") or "{}")
                     except Exception:
-                        return {"raw": block.get("text", "")}
+                        result = {"raw": block.get("text", "")}
+                    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                    tmp = cache.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+                    tmp.replace(cache)
+                    return result
     except Exception:
         return {}
     return {}
