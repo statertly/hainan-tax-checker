@@ -15,7 +15,6 @@ import urllib.request
 
 from app import llm
 from app import prompts
-from app import qcc
 
 CNINFO = "https://www.cninfo.com.cn/new/hisAnnouncement/query"
 BUDGET_S = 6.0
@@ -139,24 +138,6 @@ def supplement(company: dict, use_llm: bool = True) -> dict:
             "_urls": {h["url"] for h in matched},
         })
 
-    # 企查查当前事实优先：只补 missing，不改 decision；来源单独标 qcc。
-    qcc_by = {}
-    if qcc.available():
-        try:
-            qcc_by = {x["check"]: x for x in qcc.supplement_for_checks(todo, name)}
-        except Exception:
-            qcc_by = {}
-    for it in items:
-        q = qcc_by.get(it["check"])
-        if q:
-            it.update({
-                "found": True,
-                "sources": q.get("sources") or [],
-                "note": q.get("note") or "",
-                "value": q.get("value") or "",
-                "source": "qcc",
-            })
-
     if use_llm and llm.available() and items:
         left = BUDGET_S - (time.time() - t0)
         if left > 2:
@@ -178,8 +159,6 @@ def supplement(company: dict, use_llm: bool = True) -> dict:
                 if parsed:
                     by_check = {str(x.get("check")): x for x in parsed.get("items") or []}
                     for it in items:
-                        if it.get("source") == "qcc":
-                            continue
                         got = by_check.get(it["check"])
                         if not got:
                             continue
