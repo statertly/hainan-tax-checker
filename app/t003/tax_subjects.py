@@ -15,6 +15,8 @@ RATE_RE = re.compile(r"(?<![\d.])(15|20|25|7\.5)\s*%")
 TAX_HINT = ("企业所得税", "所得税税率", "税收优惠", "减按", "税率")
 GENERIC = {"公司", "企业", "企业名称", "纳税主体", "纳税主体名称", "公司名称",
            "项目", "合计", "小计", "其中", "税率", "所得税税率", "税种", "金额"}
+ANONYMOUS_NAMES = {"有限公司", "股份有限公司", "有限责任公司", "贸港企业", "由航空公司", "将航空公司"}
+RELATION_PREFIX = re.compile(r"^本公司(?:的|之)?(?:下属)?(?:全资|控股)?(?:子公司|孙公司)")
 BAD_WORDS = ("减按", "根据", "对注册", "对小型", "对符合", "满足", "以外的",
              "公司子公司", "公司下属", "公司减按", "标的公司", "企业所得", "税率",
              "实质性", "运营的", "注册在", "规定的", "年度按", "缴纳企业",
@@ -75,7 +77,9 @@ def _extract_from_page(page_text: str, lines: list[tuple[float, str]], doc_id: s
     flat = _clean(page_text)
 
     def add(name: str, rate: str, quote: str, bbox):
-        name = _clean(name)
+        name = _clean(RELATION_PREFIX.sub("", _clean(name)))
+        if name in ANONYMOUS_NAMES or name.startswith("本公司") or name.endswith("的企业"):
+            return
         if not _valid_name(name, allow_short=("标的公司" in page_text)):
             return
         if name in ("企业所得税", "所得税", "应纳税所得额", "应纳税额"):

@@ -45,6 +45,43 @@ class TaxSubjectTest(unittest.TestCase):
         self.assertTrue(_valid_name("三亚凤凰岭文化"))
         self.assertTrue(_valid_name("交控石化", allow_short=True))
 
+    def test_tax_note_fragments_are_not_subjects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tax.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                for line_index, line in enumerate((
+                    "企业所得税税率",
+                    "以上的企业，可减按15%缴纳企业所得税",
+                    "贸港企业适用15%",
+                    "本公司之子公司适用15%",
+                    "适用的企业所得税税率均为25%",
+                    "由航空公司按20%",
+                    "将航空公司按20%",
+                    "本公司的孙公司嘉诚国际科技供应链（海南）有限公司适用15%",
+                    "海南测试食品有限公司 15%",
+                    "上海顺龙货滚航运有限公司 20%",
+                )):
+                    page.insert_text((50, 60 + line_index * 25), line, fontname="china-s")
+                doc.save(path)
+            rows = extract_tax_subjects(str(path), "doc")
+            self.assertEqual({(row["name"], row["rate"]) for row in rows}, {
+                ("海南测试食品有限公司", 15), ("上海顺龙货滚航运有限公司", 20),
+                ("嘉诚国际科技供应链（海南）有限公司", 15),
+            })
+
+    def test_nearby_invalid_subject_does_not_assign_rate_to_other_company(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tax.pdf"
+            with pymupdf.open() as doc:
+                page = doc.new_page()
+                page.insert_text((50, 60), "企业所得税税率", fontname="china-s")
+                page.insert_text((50, 90), "上海测试物流科技有限公司、海南跨页主体", fontname="china-s")
+                page.insert_text((50, 103), "有限公司、海南另一主体", fontname="china-s")
+                page.insert_text((50, 111), "15%", fontname="china-s")
+                doc.save(path)
+            self.assertEqual(extract_tax_subjects(str(path), "doc"), [])
+
 
 if __name__ == "__main__":
     unittest.main()
