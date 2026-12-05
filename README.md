@@ -4,7 +4,7 @@ CodeLand 参赛作品，队伍「咕咕嘎嘎」。沿用赛前准备的 003 三
 
 ## 本地开发
 
-在仓库根目录使用 Windows Python 3.11 启动。共享工作区已有预检环境时可直接使用：
+在仓库根目录使用 Windows Python 3.11 启动。共享工作区已有预检环境时可直接使用（默认端口 8000）：
 
 ```bash
 ../prep/venv-check/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -18,7 +18,13 @@ python -m venv .venv
 .venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-浏览器打开 `http://127.0.0.1:8000/`。开发时用 `/api/health` 查看当前管道。
+本机演示用 8010 并默认离线（本机 8000 已被记忆库进程占用；端口只由启动参数决定，不改应用配置）：
+
+```bash
+T003_OFFLINE=1 QCC_LIVE=0 ../prep/venv-check/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010
+```
+
+浏览器打开 `http://127.0.0.1:8010/`。开发时用 `/api/health` 查看当前管道。
 
 拖入 1–3 个 PDF，或点击拖放区选文件。每个文件最多 20 MiB。点「用这些文件分析」，可核对通过、不通过和待补证结果，打开档案裁图，并下载 XLSX 台账和 DOCX 报告。「整批重跑」使用当前上传批次。「一键开始（预设样例）」运行仓内三家合成企业档案，方便演示。
 
@@ -36,7 +42,7 @@ python -m venv .venv
 
 ## 创作记录
 
-参赛者确认选题、产品方向和开工时间。开发阶段使用 OpenAI Codex、Hermes、Antigravity 辅助核对条款、生成与审阅代码、进行连通与回归验证。比赛提交前根据实际完成情况补充最终人工贡献与演示记录。[官方选手手册](https://gocodeland.cn/handbook/#submit)
+参赛者确认选题、产品方向、开工时间与全部对外决策。开发阶段分工：Hermes 负责 PDF 解析、规则引擎、导出与产品 MCP 的实现和回归；Antigravity 负责前端界面、交互接线与 Edge 实测；OpenAI Codex 负责验收口径、独立复跑与集成检查。AI 只承担实现与核验，不代替参赛者做产品决策；复用的赛前 003 界面与政策原文均在下方注明来源。[官方选手手册](https://gocodeland.cn/handbook/#submit)
 
 ## 适用范围与来源
 
