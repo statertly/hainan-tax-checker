@@ -1,6 +1,8 @@
+import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -9,11 +11,14 @@ from app import qcc
 
 class QCCTest(unittest.TestCase):
     def setUp(self):
-        self._old = qcc._call
+        self._old_call = qcc._call
+        self._old_avail = qcc.available
         qcc._call = self.fake_call
+        qcc.available = lambda: True
 
     def tearDown(self):
-        qcc._call = self._old
+        qcc._call = self._old_call
+        qcc.available = self._old_avail
 
     @staticmethod
     def fake_call(server, name, args):
@@ -53,6 +58,11 @@ class QCCTest(unittest.TestCase):
     def test_no_name_or_token_returns_empty(self):
         checks = [{"id": "REG"}]
         self.assertEqual(qcc.supplement_for_checks(checks, ""), [])
+        qcc.available = self._old_avail
+        with patch.dict(os.environ, {"QCC_TOKEN": ""}, clear=False), patch.object(
+            qcc, "CACHE_DIR", Path("/nonexistent")
+        ):
+            self.assertEqual(qcc.supplement_for_checks(checks, ""), [])
 
 
 if __name__ == "__main__":
