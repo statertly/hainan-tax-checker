@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -7,18 +8,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.t003 import review
 from app.t003.disclosures import evaluate_prospectus, parse_prospectus
 
-BLOB = Path(
-    "C:/Users/state/AppData/Local/Packages/OpenAI.Codex_2p2nqsd0c76g0/"
-    "LocalCache/Local/agent-collaboration/cccc-home/groups/g_813683eb1b2e/"
-    "state/blobs/51281add549bb24e61815bdae1c8928e4d94fdf013dc74201da2240d72611df1"
-)
+BLOB = Path(os.environ.get("T003_PROSPECTUS_PDF", ""))
 
 
 def resolve(doc_id):
     return BLOB
 
 
-@unittest.skipUnless(BLOB.exists(), "润贝招股书不在本机")
+@unittest.skipUnless(bool(os.environ.get("T003_PROSPECTUS_PDF")) and BLOB.is_file(), "未设置 T003_PROSPECTUS_PDF 或文件不存在")
 class ReviewTest(unittest.TestCase):
     def setUp(self):
         self.result = evaluate_prospectus(parse_prospectus(str(BLOB), "B"))

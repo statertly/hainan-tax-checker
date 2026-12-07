@@ -20,6 +20,10 @@ SERVERS = {
 TIMEOUT = 8.0
 CACHE_DIR = Path(__file__).resolve().parents[1] / ".runtime" / "qcc_cache"
 
+# 真调次数上限（进程级）。0 = 不限。缓存命中不计。用于演示时防止一次跑分烧掉大量积分。
+_MAX_LIVE = int(os.environ.get("QCC_LIVE_MAX_CALLS", "0") or "0")
+_live_used = 0
+
 
 def _token() -> str:
     token = os.environ.get("QCC_TOKEN", "").strip()
@@ -55,11 +59,15 @@ def _call(server: str, name: str, args: dict) -> dict:
     token = _token()
     if not token:
         return {}
+    global _live_used
+    if _MAX_LIVE and _live_used >= _MAX_LIVE:
+        return {}
     payload = {
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": name, "arguments": args},
     }
     try:
+        _live_used += 1
         with httpx.Client(timeout=TIMEOUT) as client:
             resp = client.post(
                 SERVERS[server],

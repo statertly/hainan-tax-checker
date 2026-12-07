@@ -1,8 +1,9 @@
 """CodeLand 赛道二 · T003 主应用（海南 15% 企业所得税自查）
 
 启动：
-    cd entry
-    ../prep/venv-check/Scripts/python.exe -m uvicorn app.main:app --port 8000
+    Windows 双击 start.bat 或运行 ./start.ps1
+    macOS / Linux 运行 ./start.sh
+    手动：python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 边界：
     · 本文件只做壳与接口接线；业务规则在 app/pipeline.py（H1 写）。

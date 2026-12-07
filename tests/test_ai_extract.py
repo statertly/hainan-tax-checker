@@ -7,14 +7,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.t003 import ai_extract
 
-BLOB = Path(
-    "C:/Users/state/AppData/Local/Packages/OpenAI.Codex_2p2nqsd0c76g0/"
-    "LocalCache/Local/agent-collaboration/cccc-home/groups/g_813683eb1b2e/"
-    "state/blobs/51281add549bb24e61815bdae1c8928e4d94fdf013dc74201da2240d72611df1"
-)
+BLOB = Path(os.environ.get("T003_PROSPECTUS_PDF", ""))
 
 
-@unittest.skipUnless(BLOB.exists(), "润贝招股书不在本机")
+@unittest.skipUnless(bool(os.environ.get("T003_PROSPECTUS_PDF")) and BLOB.is_file(), "未设置 T003_PROSPECTUS_PDF 或文件不存在")
 class AIExtractTest(unittest.TestCase):
     def test_quote_must_exist_and_gets_bbox(self):
         old = ai_extract.chat_json

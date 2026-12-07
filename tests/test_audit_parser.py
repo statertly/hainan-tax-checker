@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -6,14 +7,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.t003.audit import NotCompanyDocument, classify_document, evaluate_audit, parse_audit_report
 
-FOLDER = Path(r"C:/Users/state/Desktop/CodeLand T003 公开训练资料")
+FOLDER = Path(os.environ.get("T003_CORPUS_DIR", ""))
 P9 = FOLDER / "九号有限公司-2025审计与财报.pdf"
 HN = FOLDER / "海南橡胶-2025审计与财报.pdf"
 HQ = FOLDER / "海汽集团-2025审计与财报.pdf"
 SH = FOLDER / "上海税务-游艇维修企业税额算例.pdf"
 
 
-@unittest.skipUnless(FOLDER.exists(), "公开训练资料目录不存在")
+@unittest.skipUnless(bool(os.environ.get("T003_CORPUS_DIR")) and FOLDER.is_dir(), "未设置 T003_CORPUS_DIR 或目录不存在")
 class AuditParserTest(unittest.TestCase):
     def test_classify(self):
         self.assertEqual(classify_document(str(P9)), "audit_report")

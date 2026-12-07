@@ -37,11 +37,14 @@ def bundle():
 
 
 class FactsApplyTest(unittest.TestCase):
-    def test_current_qcc_facts_override_historical_no_ops(self):
+    def test_current_qcc_facts_preserve_historical_no_ops(self):
         out = apply_facts(result(), bundle(), year="2025")
         checks = {c["id"]: c for c in out["checks"]}
-        self.assertEqual(checks["SUBSTANCE"]["status"], "reported")
+        self.assertEqual(checks["SUBSTANCE"]["status"], "fail")
+        self.assertIn("参保 4人", checks["SUBSTANCE"]["current_status"])
+        self.assertIn("中国农业银行海口江东分行", checks["SUBSTANCE"]["current_status"])
         self.assertEqual(out["conflicts"][0]["key"], "actual_operation")
+        self.assertEqual(out["conflicts"][0]["resolution"], "keep_both")
         self.assertEqual(checks["PERSONNEL"]["status"], "reported")
         self.assertEqual(checks["ACCOUNTS"]["status"], "pass")
         self.assertEqual(out["decision"], "eligible")

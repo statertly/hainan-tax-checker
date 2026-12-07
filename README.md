@@ -1,55 +1,107 @@
 # 自贸港企业所得税优惠自查 · T003
 
-CodeLand 参赛作品，队伍「咕咕嘎嘎」。沿用赛前准备的 003 三阶界面，展示材料证据、资格判断、税额情景和可出示的结果。工程从 2026 年 12 月 4 日 12:00 后启动。开赛基线记录了 003 的原始界面。
+CodeLand 2026 赛道二（AI 智能体）参赛作品，队伍「咕咕嘎嘎」。面向代账、财税顾问与企业财务的「海南自由贸易港 15% 企业所得税优惠」初审工作台与 MCP 服务：支持一键预设演示、批量 PDF 上传、多主体拆分、原文坐标裁图溯源、证据问答、XLSX 台账与 DOCX 报告导出。
 
-## 本地开发
+- 演示视频（55.4 秒配音定稿）：[deliverables/T003-DEMO-VOICE-FINAL.mp4](deliverables/T003-DEMO-VOICE-FINAL.mp4)
+- 时间轴与实现说明：[deliverables/T003-TIMELINE-FINAL.md](deliverables/T003-TIMELINE-FINAL.md)
 
-在仓库根目录使用 Windows Python 3.11 启动。共享工作区已有预检环境时可直接使用（默认端口 8000）：
+## 开箱即用（快速启动）
 
-```bash
-../prep/venv-check/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+前置要求：**Python 3.10+**。首次启动会自动创建 `.venv`、安装依赖并打开浏览器。默认以离线演示模式启动（`T003_OFFLINE=1`、`QCC_LIVE=0`），无需任何 API Key 即可完整体验预设样例、PDF 解析、原文裁图与报告导出。
+
+### Windows
+
+双击根目录的 `start.bat`，或在终端执行：
+
+```powershell
+./start.ps1
 ```
 
-新环境可先运行：
+### macOS / Linux
+
+```bash
+chmod +x start.sh
+./start.sh
+```
+
+> 默认监听 `http://127.0.0.1:8000/`（若 8000 端口被占用，启动脚本会自动顺延尝试 8001–8020）。可通过环境变量或 `.env` 指定 `PORT`、`HOST`（参考 [`.env.example`](.env.example)）。
+
+### 手动安装与启动
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.txt
-.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# Windows:
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# macOS / Linux:
+# .venv/bin/python -m pip install -r requirements.txt
+# .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-本机演示用 8010 并默认离线（本机 8000 已被记忆库进程占用；端口只由启动参数决定，不改应用配置）：
+浏览器打开 `http://127.0.0.1:8000/`，开发健康检查接口为 `/api/health`。
+
+## 核心功能
+
+- **一键预设样例（A / B / C 三态）**：仓内自带 3 份合成企业档案（[samples/t003/archives/](samples/t003/archives/)），覆盖「通过」「不通过」「倾向通过但待补证」三种典型状态。
+- **批量 PDF 解析与多主体拆分**：拖入或选择 1–3 份 PDF（单份 ≤ 20 MiB），自动识别企业自查档案、上市公司年报、审计报告、招股说明书等；同一份年报按纳税主体拆成独立卡片，主体级核验不继承集团合并财务数据；纯图片扫描件提示需 OCR 后跳过。
+- **原文坐标定位与裁图溯源**：每条判定证据携带 `doc_id`、页码与 PDF 坐标（`bbox`），点击引用即可调用 `/api/source` 按坐标裁剪原文高清片段对照核验。
+- **情景税额测算与一键导出**：支持手工输入应纳税所得额对比 15% 与 25% 税额差异，并生成三态明细台账（`.xlsx`）与自查报告（`.docx`）。
+- **离线兜底 + 可选 BYOK LLM / 企查查核验**：
+  - 离线模式下问答自动使用证据模板生成（不依赖外部 API）；如需启用 LLM 复核、证据问答与公开渠道补证，可复制 `.env.example` 为 `.env` 配置 `T003_LLM_BASE_URL` / `T003_LLM_API_KEY`，或在页面右上角「设置」中填入（保存在本机 `.runtime/llm.json`，已被 Git 忽略）。
+  - 企查查当前工商/参保/开户事实默认只读本地缓存（`QCC_LIVE=0`）；历史披露与当前工商事实并列展示（`keep_both`），不以最新事实覆盖历史年度结论。详情见 [docs/QCC-AI-MCP-SYNC.md](docs/QCC-AI-MCP-SYNC.md)。
+
+## Agent / MCP 接入（5 工具）
+
+项目同时提供 stdio（`python -m app.mcp_server`）与 HTTP（`POST /mcp`）两种 MCP JSON-RPC 2.0 传输方式，与 Web 共享同一规则引擎，暴露 5 个工具：
+
+- `check_file(paths, year?)`：核验 1–3 份企业 PDF 并返回 `run_ref`、结论与页码引用
+- `verify_company(name, year?)`：按公司名核查企查查事实与规则裁决
+- `ask(run_ref, question, company_id?)`：基于核验证据回答问题并附带 `page + bbox` 引用
+- `supplement(run_ref, company_id?)`：对待确认项检索公开渠道补证线索
+- `export(run_ref, kind)`：导出 `xlsx` 或 `docx` 台账路径
+
+`mcp.json` 配置示例（将 `cwd` 替换为本仓库路径）：
+
+```json
+{
+  "mcpServers": {
+    "t003-verifier": {
+      "command": "python",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "/path/to/codeland-2026-t003"
+    }
+  }
+}
+```
+
+## 运行测试
+
+运行仓内离线单测与规则回归：
 
 ```bash
-T003_OFFLINE=1 QCC_LIVE=0 ../prep/venv-check/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8010
+python -m unittest discover -s tests -v
 ```
 
-浏览器打开 `http://127.0.0.1:8010/`。开发时用 `/api/health` 查看当前管道。
+可选：如需附带外部真实年报/招股书/公开语料测试，可通过环境变量指定本地文件路径：
+- `T003_PROSPECTUS_PDF`：招股说明书 PDF 路径
+- `T003_CORPUS_DIR`：公开审计与财报资料目录路径
+- `T003_HNA_PDF` / `T003_STRAIT_PDF`：对比年报 PDF 路径
 
-拖入 1–3 个 PDF，或点击拖放区选文件。每个文件最多 20 MiB。点「用这些文件分析」，可核对通过、不通过和待补证结果，打开档案裁图，并下载 XLSX 台账和 DOCX 报告。「整批重跑」使用当前上传批次。「一键开始（预设样例）」运行仓内三家合成企业档案，方便演示。
+## 适用范围与政策依据
 
-分析使用 PDF 文本层及可识别的自查字段。纯图片扫描件显示需 OCR，并从本批分析中跳过。缺字段的可读档案显示待补证。上传保存在本机 `uploads/`，运行导出写到 `artifacts/`，两个目录都由 Git 忽略。
+资格自查和税额为场景测算，条件缺证据时标为待补证；展示用合成材料与政策原文均已分别标明。规则核对依据以下公开政策文件：
 
-可以分次拖入或选择文件，列表会累加到三份，可逐项移除。年报会显示报告期、母公司披露税率和该条披露的原文页。自贸港优惠资格按证据单独列为核验结果。应纳税所得额可在页面手工输入进行情景试算，年报利润总额仅作财报信息展示。
+- 财税〔2020〕31 号：企业所得税优惠及鼓励类主营业务收入占收入总额的门槛。[税务总局转载](https://shanxi.chinatax.gov.cn/web/detail/sx-11400-545-1744930)
+- 财税〔2025〕3 号：延续政策执行期限至 2027 年 12 月 31 日。[商务部法规库](https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103253)
+- 海南省税务局、海南省财政厅、海南省市场监督管理局 2025 年第 3 号公告：明确企业类型与实质性运营标准。[三亚市投资促进局转载](https://syipb.sanya.gov.cn/tzcjjsite/gsgg/202508/f420e80f1f4a44ff8832cb646b16eef7.shtml)
+- 真实年报回归参考：[海南航空控股 2024 年年报 P.131](https://dataclouds.cninfo.com.cn/shgonggao/2025/2025-04-30/68121bc624f411f08044fa163e957f7a.pdf#page=131) · [海南海峡航运 2025 年年报 P.140](https://static.cninfo.com.cn/finalpage/2026-03-31/1225061853.PDF#page=140)
 
-真实年报回归使用海南航空控股 2024 年年报第 131 页和海南海峡航运 2025 年年报第 140 页。这两份报告分别披露母公司报告期企业所得税税率为 15% 和 25%。[海南航空控股 2024 年年报](https://dataclouds.cninfo.com.cn/shgonggao/2025/2025-04-30/68121bc624f411f08044fa163e957f7a.pdf#page=131) · [海南海峡航运 2025 年年报](https://static.cninfo.com.cn/finalpage/2026-03-31/1225061853.PDF#page=140)
+## 创作记录与联合署名
 
-运行规则回归：
+- **联合署名**：[`statertly`](https://github.com/statertly) & [`statertly2020`](https://github.com/statertly2020)（CodeLand 2026 队伍「咕咕嘎嘎」）
+- **工程分工**：参赛者确认选题、产品方向、开工时间与全部对外决策；开发阶段协同使用 Hermes（PDF 解析、规则引擎、导出与产品 MCP 实现）、Antigravity（前端界面、交互接线与实测）、OpenAI Codex（验收口径、独立复跑与集成检查）。AI 只承担实现与核验，不代替参赛者做产品决策。
+- **界面基线**：沿用赛前准备的 003 三阶界面样板（SHA-256 `e27b440788ce057de72a2aea033d0849eaff7a71a43f98548a10344297318176`），工程主体于 2026-12-04 12:00 开赛后完成，并纳入终评现场 QCC 跨期事实并行保留修复。
 
-```bash
-../prep/venv-check/Scripts/python.exe -m unittest discover -s tests
-```
+## License
 
-## 创作记录
-
-参赛者确认选题、产品方向、开工时间与全部对外决策。开发阶段分工：Hermes 负责 PDF 解析、规则引擎、导出与产品 MCP 的实现和回归；Antigravity 负责前端界面、交互接线与 Edge 实测；OpenAI Codex 负责验收口径、独立复跑与集成检查。AI 只承担实现与核验，不代替参赛者做产品决策；复用的赛前 003 界面与政策原文均在下方注明来源。[官方选手手册](https://gocodeland.cn/handbook/#submit)
-
-## 适用范围与来源
-
-资格自查和税额为场景测算。条件缺证据时标为待补证。展示用合成材料与政策原文应分别标明来源。当前项目使用以下政策文件核对规则：
-
-- 财税〔2020〕31 号，企业所得税优惠及鼓励类主营业务收入占收入总额的门槛。[税务总局转载](https://shanxi.chinatax.gov.cn/web/detail/sx-11400-545-1744930)
-- 财税〔2025〕3 号，延续政策执行期限至 2027 年 12 月 31 日。[商务部法规库](https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=103253)
-- 海南省税务局、海南省财政厅、海南省市场监督管理局 2025 年第 3 号公告，明确企业类型与实质性运营标准。[三亚市投资促进局转载](https://syipb.sanya.gov.cn/tzcjjsite/gsgg/202508/f420e80f1f4a44ff8832cb646b16eef7.shtml)
-
-通用 003 界面来自同一工作区的赛前样板 `../sketches/003-staged-progression/index.html`，基线 SHA-256 为 `e27b440788ce057de72a2aea033d0849eaff7a71a43f98548a10344297318176`。依赖与样本许可见赛前 `../ASSET-TABLE.md` 和随资产提供的许可文件。
+[MIT](LICENSE)

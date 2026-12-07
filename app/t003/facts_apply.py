@@ -72,24 +72,23 @@ def apply_facts(result: dict, bundle: dict, year: str | None = None) -> dict:
     if bank and ("海南" in bank or "海口" in bank):
         mark("ACCOUNTS", "pass", f"已核验事实：开户行 {bank}")
 
-    # 历史“无实际经营” vs 当前参保/账户：保留冲突，按最新事实处理。
+    # 历史“无实际经营”(PDF) vs 当前参保/开户(QCC)：两个时点并列，不互相覆盖。
+    # 2022 报告期结论仍按 P.71 原文判 not_eligible；2026 事实只作为“当前状态”展示。
     sub = checks.get("SUBSTANCE")
-    if sub and sub.get("status") == "fail":
+    if sub and str(sub.get("status")) == "fail" and (insured or bank):
         old_detail = str(sub.get("detail") or "")
-        if old_detail and ("无实际经营" in old_detail or "未实际经营" in old_detail) and (insured or bank):
-            conflicts.append({
-                "key": "actual_operation",
-                "pdf": {"value": old_detail[:160], "source": "pdf_history"},
-                "qcc": {"value": f"参保 {insured or '-'}；开户行 {bank or '-'}", "as_of": as_of},
-                "resolution": "use_latest",
-            })
-            sub["status"] = "reported"
-            sub["detail"] = (
-                f"PDF 历史披露“无实际经营”；当前已核验事实：参保 {insured or '-'}、开户行 {bank or '-'}；"
-                "按最新事实，历史表述不用于当前年度"
-            )
-            sub["fact_source"] = "qcc"
-            sub["as_of"] = as_of
+        report_year = str((result.get("annual") or {}).get("report_year") or "").strip()
+        conflicts.append({
+            "key": "actual_operation",
+            "label": "实际经营（历史披露 vs 当前事实）",
+            "pdf": {"value": old_detail[:160], "period": report_year or "历史"},
+            "qcc": {"value": f"参保 {insured or '-'}；开户行 {bank or '-'}", "as_of": as_of},
+            "resolution": "keep_both",
+        })
+        sub["current_status"] = (
+            f"当前（{as_of or '最新'}）：参保 {insured or '-'}；开户行 {bank or '-'}。"
+            "只证明当前登记存续与参保，不证明鼓励类目录、60% 收入占比或实质运营，资格需另行补证。"
+        )
 
     # 资本事实补进 CAPITAL（不改规则计算）。
     cap = _val(bundle, "registered_capital")

@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -20,16 +21,21 @@ class DecisionSyntheticTest(unittest.TestCase):
         self.assertEqual(by_id["C"]["probability"], 65)
 
 
-@unittest.skipUnless(Path(r"C:/Users/state/Desktop/海南航空.pdf").exists(), "真实年报不存在")
+HNA_PDF = Path(os.environ.get("T003_HNA_PDF", ""))
+STRAIT_PDF = Path(os.environ.get("T003_STRAIT_PDF", ""))
+
+
 class DecisionAnnualTest(unittest.TestCase):
+    @unittest.skipUnless(bool(os.environ.get("T003_HNA_PDF")) and HNA_PDF.is_file(), "未设置 T003_HNA_PDF 或文件不存在")
     def test_hna(self):
-        r = evaluate_annual(parse_annual_report(r"C:/Users/state/Desktop/海南航空.pdf", "X"))
+        r = evaluate_annual(parse_annual_report(str(HNA_PDF), "X"))
         self.assertEqual(r["decision"], "eligible")
         self.assertEqual(r["decision_confidence"], "中")
         self.assertEqual(r["probability"], 85)
 
+    @unittest.skipUnless(bool(os.environ.get("T003_STRAIT_PDF")) and STRAIT_PDF.is_file(), "未设置 T003_STRAIT_PDF 或文件不存在")
     def test_strait(self):
-        r = evaluate_annual(parse_annual_report(r"C:/Users/state/Desktop/海峡航运.pdf", "X"))
+        r = evaluate_annual(parse_annual_report(str(STRAIT_PDF), "X"))
         self.assertEqual(r["decision"], "not_eligible")
         self.assertEqual(r["decision_confidence"], "高")
         self.assertEqual(r["probability"], 0)

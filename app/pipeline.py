@@ -28,6 +28,55 @@ BASE = Path(__file__).resolve().parent.parent
 ARCHIVE_DIR = BASE / "samples" / "t003" / "archives"
 ARTIFACT_DIR = BASE / "artifacts"
 
+# PDF 里常见简称 -> 企查查登记全称。真调只认全称，短名会查空。
+QCC_NAME_ALIASES = {
+    "润贝（海口）": "润贝航空科技（海口）有限公司",
+    "润贝(海口)": "润贝航空科技（海口）有限公司",
+}
+QCC_FACTS_MAX_COMPANIES = 2  # 每次 run 最多给几家公司挂事实层，防积分失控
+
+
+def _attach_qcc_facts(results: list[dict]) -> None:
+    """给结果挂企查查事实层（缓存优先，受限真调）。任何异常都不影响主流程。"""
+    if os.environ.get("QCC_FACTS", "1").strip() == "0":
+        return
+    try:
+        from . import facts as facts_mod
+        from .t003 import facts_apply
+    except Exception:
+        return
+
+    def _prio(r: dict) -> int:
+        n = str(r.get("name") or "")
+        if "润贝" in n:
+            return 0
+        if n.startswith("海南航空"):
+            return 1
+        return 2
+
+    attached = 0
+    for r in sorted(results, key=_prio):
+        if attached >= QCC_FACTS_MAX_COMPANIES:
+            break
+        raw = str(r.get("name") or "").strip()
+        name = QCC_NAME_ALIASES.get(raw, raw)
+        if not name:
+            continue
+        year = str((r.get("annual") or {}).get("report_year") or "") or None
+        try:
+            bundle = facts_mod.qcc_facts(name, year)
+        except Exception:
+            continue
+        if not bundle or not bundle.get("facts"):
+            continue
+        try:
+            facts_apply.apply_facts(r, bundle, year)
+        except Exception:
+            r["facts"] = bundle
+            r["entity"] = bundle.get("entity")
+            r["conflicts"] = bundle.get("conflicts") or []
+        attached += 1
+
 
 def _doc_id(cid: str) -> str:
     # main.py 的 /api/source 按 "{doc_id}-*.pdf" 匹配 A/B/C
@@ -315,6 +364,9 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
         results.extend(_evaluate_document(item))
     yield stage(2, "rules", "done")
 
+    if doc_paths:
+        _attach_qcc_facts(results)
+
     for r in results:
         yield ("result", r)
 
@@ -344,6 +396,10 @@ def _events(case: str, note: str, run_id: str, doc_paths: list[str] | None = Non
             "annual": r.get("annual"),
             "tax_subjects": r.get("tax_subjects") or [],
             "findings": r.get("findings", []),
+            "entity": r.get("entity"),
+            "facts": r.get("facts"),
+            "conflicts": r.get("conflicts") or [],
+            "facts_year": r.get("facts_year"),
         })
 
     if annual_count or audit_count or legal_count:

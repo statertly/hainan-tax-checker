@@ -4,3 +4,6 @@
 *.js text eol=lf
 *.py text eol=lf
 *.md text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.toml text eol=lf
