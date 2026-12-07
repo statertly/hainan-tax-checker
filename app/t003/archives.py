@@ -35,7 +35,7 @@ def build_docx(company: dict, out_dir: str) -> str:
     doc = Document()
     _set_cn_font(doc)
     doc.add_heading(f"公司档案：{company['name']}", level=1)
-    doc.add_paragraph("说明：本档案为比赛演示用虚构数据，仅用于规则自查演示。")
+    doc.add_paragraph("说明：本档案为演示用示例数据，仅用于规则自查体验。")
     current = None
     for section, line in company["archive_lines"]:
         if section != current:

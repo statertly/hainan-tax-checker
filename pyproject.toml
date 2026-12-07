@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "codeland-2026-t003"
+name = "hainan-tax-checker"
 version = "1.0.0"
-description = "海南自贸港 15% 企业所得税优惠自查工作台与 MCP 服务（CodeLand 2026 赛道二 T003 · 咕咕嘎嘎）"
+description = "海南自贸港 15% 企业所得税优惠自查工作台与 MCP 服务：PDF 财报/档案解析、多主体拆分、原文坐标裁图溯源、台账报告导出"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

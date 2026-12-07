@@ -282,7 +282,7 @@ def dispatch(msg: dict) -> dict | None:
         return {"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": PROTOCOL,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "t003-verifier", "version": "0.1.0"}}}
+            "serverInfo": {"name": "hainan-tax-checker", "version": "1.0.0"}}}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":

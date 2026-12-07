@@ -85,22 +85,22 @@ if (-not $env:T003_OFFLINE -and -not $env:T003_LLM_API_KEY -and -not (Test-Path 
 $venvPy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPy)) {
     $py = Find-Python
-    Write-Host "[T003] 首次启动：使用 Python $($py.Version) 创建虚拟环境 .venv ..."
+    Write-Host "[hainan-tax-checker] 首次启动：使用 Python $($py.Version) 创建虚拟环境 .venv ..."
     & $py.Exe @($py.Prefix + @("-m", "venv", ".venv"))
     if ($LASTEXITCODE -ne 0) { throw "创建 .venv 失败。" }
 }
 
 & $venvPy -c "import fastapi, uvicorn, pymupdf, openpyxl, docx, pdfplumber, httpx" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "[T003] 正在安装依赖 (requirements.txt) ..."
+    Write-Host "[hainan-tax-checker] 正在安装依赖 (requirements.txt) ..."
     & $venvPy -m pip install -r (Join-Path $PSScriptRoot "requirements.txt")
     if ($LASTEXITCODE -ne 0) { throw "安装依赖失败，请检查网络或 pip 源。" }
 }
 
 $url = "http://$BindHost`:$Port/"
 $healthUrl = "http://$BindHost`:$Port/api/health"
-Write-Host "[T003] 启动工作台：$url (T003_OFFLINE=$($env:T003_OFFLINE), QCC_LIVE=$($env:QCC_LIVE))"
-Write-Host "[T003] 按 Ctrl+C 停止服务。"
+Write-Host "[hainan-tax-checker] 启动工作台：$url (T003_OFFLINE=$($env:T003_OFFLINE), QCC_LIVE=$($env:QCC_LIVE))"
+Write-Host "[hainan-tax-checker] 按 Ctrl+C 停止服务。"
 
 $browserJob = $null
 if (-not $NoBrowser) {

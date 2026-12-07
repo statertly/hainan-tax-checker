@@ -64,7 +64,7 @@
         <div class="main-head">
           <div class="main-title-wrap">
             <h1 id="mainHeading">A · 海风热带精深加工有限公司</h1>
-            <span class="file-chip" id="filePill">📎 预设样例：T003 三家档案 (A/B/C)</span>
+            <span class="file-chip" id="filePill">📎 预设样例：三家示例企业档案 (A/B/C)</span>
           </div>
           <div class="dl-bar" id="mainDownloads">
             <span class="foot-hint">分析完成后可直接下载报告</span>
@@ -383,10 +383,10 @@
             </div>
             <pre class="prompt-pre" id="mcpJsonPre">{
   "mcpServers": {
-    "t003-verifier": {
+    "hainan-tax-checker": {
       "command": "python",
       "args": ["-m", "app.mcp_server"],
-      "cwd": "/path/to/codeland-2026-t003"
+      "cwd": "/path/to/hainan-tax-checker"
     }
   }
 }</pre>
@@ -1092,7 +1092,7 @@
         const isUp = inputMode === "upload";
         const hasErr = isUp && noticeList.some(n => n.level === "error");
         const awaitingReupload = isUp && !activeUploadId && !activeRunId && !hasErr;
-        document.getElementById("filePill").textContent = isUp ? `📎 用户上传 (${uploadedFiles.length || stagedFiles.length} 份 PDF)` : "📎 预设样例：T003 三家档案";
+        document.getElementById("filePill").textContent = isUp ? `📎 用户上传 (${uploadedFiles.length || stagedFiles.length} 份 PDF)` : "📎 预设样例：三家示例企业档案 (A/B/C)";
         document.getElementById("mainHeading").textContent = awaitingReupload
           ? (stagedFiles.length ? `上传列表已更新（${stagedFiles.length} 份待分析）` : "上传列表已清空（待选文件）")
           : (isUp ? "上传批次 · 暂无有效企业结果" : "等待运行");

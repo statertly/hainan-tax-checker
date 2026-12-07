@@ -1,4 +1,4 @@
-"""CodeLand 赛道二 · T003 主应用（海南 15% 企业所得税自查）
+"""海南自贸港 15% 企业所得税优惠自查工作台主应用
 
 启动：
     Windows 双击 start.bat 或运行 ./start.ps1
@@ -6,10 +6,10 @@
     手动：python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 边界：
-    · 本文件只做壳与接口接线；业务规则在 app/pipeline.py（H1 写）。
-    · 壳与样式：app/web/shell.html、app/static/styles.css（AG1 写）。
-    · 适配层：app/static/adapter.js（H2 写）。
-    · pipeline 不可用时**不静默降级**：所有事件带 mode=mock 并先发 notice。
+    · 本文件只做壳与接口接线；业务规则在 app/pipeline.py。
+    · 壳与样式：app/web/shell.html、app/static/styles.css。
+    · 适配层：app/static/adapter.js。
+    · pipeline 不可用时不静默降级：所有事件带 mode=mock 并先发 notice。
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from app.t003 import ai_extract
 
 BASE = Path(__file__).resolve().parent          # .../entry/app
 ROOT = BASE.parent                              # .../entry
-SAMPLES = ROOT.parent / "assets" / "samples"    # .../codeland-20261204/assets/samples
+SAMPLES = ROOT.parent / "assets" / "samples"    # 可选静态示例目录（若存在）
 T003_ARCHIVES = ROOT / "samples" / "t003" / "archives"
 ARTIFACTS = ROOT / "artifacts"
 UPLOADS_DIR = ROOT / "uploads"
@@ -70,7 +70,7 @@ except Exception:
         PIPELINE_STATUS = "unavailable"
         PIPELINE_ERROR = f"{type(exc).__name__}: {exc}"
 
-app = FastAPI(title="CodeLand T003")
+app = FastAPI(title="海南自贸港 15% 企业所得税自查工作台")
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 RUNS: dict[str, dict[str, Any]] = {}

@@ -38,7 +38,7 @@ find_python() {
       fi
     fi
   done
-  echo "[T003] 未找到 Python 3.10+，请先安装 Python 3.10 或更高版本。" >&2
+  echo "[hainan-tax-checker] 未找到 Python 3.10+，请先安装 Python 3.10 或更高版本。" >&2
   return 1
 }
 
@@ -69,12 +69,12 @@ fi
 VENV_PY="$ROOT_DIR/.venv/bin/python"
 if [ ! -x "$VENV_PY" ]; then
   SYS_PY="$(find_python)"
-  echo "[T003] 首次启动：使用 $SYS_PY 创建虚拟环境 .venv ..."
+  echo "[hainan-tax-checker] 首次启动：使用 $SYS_PY 创建虚拟环境 .venv ..."
   "$SYS_PY" -m venv "$ROOT_DIR/.venv"
 fi
 
 if ! "$VENV_PY" -c "import fastapi, uvicorn, pymupdf, openpyxl, docx, pdfplumber, httpx" 2>/dev/null; then
-  echo "[T003] 正在安装依赖 (requirements.txt) ..."
+  echo "[hainan-tax-checker] 正在安装依赖 (requirements.txt) ..."
   "$VENV_PY" -m pip install -r "$ROOT_DIR/requirements.txt"
 fi
 
@@ -87,8 +87,8 @@ fi
 
 URL="http://${HOST}:${PORT}/"
 HEALTH_URL="http://${HOST}:${PORT}/api/health"
-echo "[T003] 启动工作台：${URL} (T003_OFFLINE=${T003_OFFLINE:-0}, QCC_LIVE=${QCC_LIVE})"
-echo "[T003] 按 Ctrl+C 停止服务。"
+echo "[hainan-tax-checker] 启动工作台：${URL} (T003_OFFLINE=${T003_OFFLINE:-0}, QCC_LIVE=${QCC_LIVE})"
+echo "[hainan-tax-checker] 按 Ctrl+C 停止服务。"
 
 if [ "${NO_BROWSER:-0}" != "1" ]; then
   (
